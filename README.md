@@ -54,4 +54,4 @@ cd app && MAILFLOW_URL=https://mail.example.org MAILFLOW_TOKEN=mfat_… uv run p
 dev/check-allowlist.sh   # has MailFlow's token allowlist changed upstream?
 ```
 
-License: AGPL-3.0-or-later.
+License: AGPL-3.0-or-later. Runs on [Sesamcp](https://github.com/Marceltov/sesamcp).

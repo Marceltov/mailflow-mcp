@@ -3,11 +3,12 @@ name = "mailflow_mcp"
 version = "0.2.1"
 description = "MCP server for MailFlow webmail over its personal API tokens: read mail and save drafts, never send"
 license = "AGPL-3.0-or-later"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "fastmcp>=3.4",
+    "fastmcp>=4.2.6",
     "httpx2>=2.16",
     "truststore>=0.10",
+    "sesamcp @ git+https://github.com/Marceltov/sesamcp@v0.1.3",
     "uvicorn>=0.30",
 ]
 

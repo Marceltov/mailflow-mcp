@@ -449,3 +449,21 @@ async def test_server_info_names_mailflows_icons(mcp):
         "https://mail.example.org/icon-192.png",
         "https://mail.example.org/icon-512.png",
     ]
+
+
+def test_allowed_hosts_refuse_another_host(fake, monkeypatch):
+    # MCP_ALLOWED_HOSTS guards the MCP endpoint; /health stays open for the container healthcheck
+    monkeypatch.setenv(server.MCP_ALLOWED_HOSTS_ENV, "mcp.example")
+    client = httpx.AsyncClient(base_url="http://mailflow", auth=server.MailFlowTokenAuth(), transport=server.GuardedTransport(httpx.MockTransport(fake)))
+    app = server.build_app(server.build_server(client))
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+    }
+    accept = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/json, text/event-stream"}
+    with TestClient(app) as tc:
+        assert tc.post("/mcp", headers={**accept, "Host": "mcp.example"}, json=init).status_code == 200
+        assert tc.post("/mcp", headers={**accept, "Host": "evil.example.com"}, json=init).status_code >= 400
+        assert tc.get("/health", headers={"Host": "evil.example.com"}).text == "ok"
