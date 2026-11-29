@@ -17,7 +17,6 @@ import html
 import os
 import re
 import ssl
-import sys
 from datetime import datetime
 from html.parser import HTMLParser
 from typing import Annotated, Any, Literal
@@ -25,13 +24,12 @@ from urllib.parse import quote
 
 import httpx2 as httpx
 import truststore
-import uvicorn
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
 from sesamcp import server as frame
-from sesamcp.tools.auth import GrantAuth, _incoming_auth
+from sesamcp.tools.auth import GrantAuth
 
 # ── Configuration (environment only) ─────────────────────────────────────────
 
@@ -39,24 +37,11 @@ MAILFLOW_URL_ENV = "MAILFLOW_URL"  # MailFlow's backend, e.g. http://mailflow-ba
 PUBLIC_URL_ENV = "MAILFLOW_PUBLIC_URL"  # where the user opens MailFlow, for links; default MAILFLOW_URL
 VERIFY_TLS_ENV = "MAILFLOW_VERIFY_TLS"  # "false" turns certificate checks off (never the default)
 TIMEOUT_ENV = "MAILFLOW_TIMEOUT"  # seconds per MailFlow call
-MCP_HOST_ENV = "MCP_HOST"
-MCP_PORT_ENV = "MCP_PORT"
-MCP_PATH_ENV = "MCP_PATH"
-MCP_ALLOWED_HOSTS_ENV = "MCP_ALLOWED_HOSTS"  # comma-separated Host allowlist (see serve)
 
 DEFAULT_MAILFLOW_URL = "http://mailflow-backend:3000"
 DEFAULT_TIMEOUT = 60.0
-DEFAULT_HOST = "0.0.0.0"
-DEFAULT_PORT = 8082
-DEFAULT_PATH = "/mcp"
-HEALTH_PATH = "/health"
-
 # A body longer than this is cut, so one newsletter can't fill the client's context.
 DEFAULT_BODY_CHARS = 20_000
-
-# MailFlow's token format (services/apiTokens.js). Anything else is refused here, so a client
-# can never get some other secret forwarded to MailFlow.
-TOKEN_RE = re.compile(r"^mfat_[A-Za-z0-9_-]{43}$")
 
 # Every MailFlow call this server may make: (method, path pattern). A subset of MailFlow's
 # apiTokenAllowlist.js. The transport refuses anything else before it leaves the process, so a
@@ -119,17 +104,8 @@ def verify_tls() -> ssl.SSLContext | bool:
 
 # ── Auth: forward the client's token ────────────────────────────────────────
 
-# The client's Authorization header for the request being served, kept by Sesamcp's token gate.
-_incoming_token = _incoming_auth
 
-
-def bare_token(authorization: str) -> str:
-    """The token from an Authorization value sent raw or as `Bearer <token>`."""
-    scheme, _, rest = authorization.strip().partition(" ")
-    return rest.strip() if scheme.lower() == "bearer" else authorization.strip()
-
-
-def MailFlowTokenAuth() -> GrantAuth:  # the name the tests and build_client use
+def mailflow_auth() -> GrantAuth:
     """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (Sesamcp's GrantAuth)."""
     return GrantAuth(lambda grant: {"Authorization": f"Bearer {grant['token']}"}, static_variable="token")
 
@@ -149,39 +125,16 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         await self.inner.aclose()
 
 
-class TokenFormatGate:
-    """Pure ASGI, in front of Sesamcp's token gate: only a MailFlow token (`mfat_…`, raw or as
-    `Bearer`) gets through, with a 401 that says what to send. Whether the token is valid, unexpired
-    and has the scope is MailFlow's to decide on each call."""
-
-    def __init__(self, app) -> None:
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path") == HEALTH_PATH:
-            await self.app(scope, receive, send)
-            return
-        headers = dict(scope.get("headers") or [])
-        token = bare_token(headers.get(b"authorization", b"").decode("latin-1"))
-        if not TOKEN_RE.match(token):
-            error = b'{"error":"send your MailFlow API token (mfat_...) as Authorization: Bearer <token>"}'
-            headers = [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]
-            await send({"type": "http.response.start", "status": 401, "headers": headers})
-            await send({"type": "http.response.body", "body": error})
-            return
-        await self.app(scope, receive, send)
-
-
 # ── MailFlow calls ──────────────────────────────────────────────────────────
 
 
-def build_client() -> httpx.AsyncClient:
+def build_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
     verify = verify_tls()
     timeout = float(os.environ.get(TIMEOUT_ENV, DEFAULT_TIMEOUT))
     return httpx.AsyncClient(
         base_url=mailflow_url(),
-        auth=MailFlowTokenAuth(),
-        transport=GuardedTransport(httpx.AsyncHTTPTransport(verify=verify)),
+        auth=mailflow_auth(),
+        transport=GuardedTransport(transport or httpx.AsyncHTTPTransport(verify=verify)),
         verify=verify,
         timeout=timeout,
         headers={"Accept": "application/json"},
@@ -791,21 +744,13 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     return mcp
 
 
-def build_app(mcp: FastMCP):
-    """The ASGI app: FastMCP's streamable HTTP behind Sesamcp's token gate and the token format check.
-    The Host allowlist is open unless MCP_ALLOWED_HOSTS is set: this runs behind a reverse proxy or on
-    the LAN, and the token is the gate."""
-    path = os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)
-    allowed = [h.strip() for h in os.environ.get(MCP_ALLOWED_HOSTS_ENV, "").split(",") if h.strip()]
-    return TokenFormatGate(frame.build_http_app(mcp, "token", path=path, allowed_hosts=allowed or None))
+def build_app(client: httpx.AsyncClient | None = None):
+    """The app production serves: Sesamcp's, in token mode. MailFlow judges the token."""
+    return frame.app_from_env(build_server(client), "token")
 
 
 def main() -> None:
-    host = os.environ.get(MCP_HOST_ENV, DEFAULT_HOST)
-    port = int(os.environ.get(MCP_PORT_ENV, DEFAULT_PORT))
-    app = build_app(build_server())
-    print(f"Serving MailFlow MCP on http://{host}:{port}{os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)} for {mailflow_url()}", file=sys.stderr)
-    uvicorn.run(app, host=host, port=port)
+    frame.run(build_app())
 
 
 if __name__ == "__main__":
