@@ -33,9 +33,8 @@ Publish it over HTTPS behind your reverse proxy. The server holds no secret: eac
 | `MAILFLOW_VERIFY_TLS` | `true` | `false` turns certificate checks off; the OS trust store is used otherwise |
 | `MAILFLOW_TIMEOUT` | `60` | seconds per MailFlow call |
 | `MCP_HOST`, `MCP_PORT`, `MCP_PATH` | `0.0.0.0`, `8082`, `/mcp` | where the server listens |
-| `MCP_ALLOWED_HOSTS` | (any) | comma-separated Host allowlist |
 
-`GET /health` answers `ok` without a token.
+`GET /health` answers `ok` without a token. On `initialize` the server asks MailFlow whether the token is real (`/api/api-tokens/self`) and answers 401 if not, so a login form that tries one `initialize` (mcp-login-proxy's `login.upstream`) turns a made-up or revoked token away.
 
 ## Connect a client
 

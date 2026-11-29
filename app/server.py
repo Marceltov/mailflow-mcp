@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import html
+import json
 import os
 import re
 import ssl
@@ -39,7 +40,6 @@ TIMEOUT_ENV = "MAILFLOW_TIMEOUT"  # seconds per MailFlow call
 MCP_HOST_ENV = "MCP_HOST"
 MCP_PORT_ENV = "MCP_PORT"
 MCP_PATH_ENV = "MCP_PATH"
-MCP_ALLOWED_HOSTS_ENV = "MCP_ALLOWED_HOSTS"  # comma-separated Host allowlist (see serve)
 
 DEFAULT_MAILFLOW_URL = "http://mailflow-backend:3000"
 DEFAULT_TIMEOUT = 60.0
@@ -154,11 +154,13 @@ class GuardedTransport(httpx.AsyncBaseTransport):
 
 class TokenCaptureMiddleware:
     """Pure ASGI (so the streamable-HTTP response isn't buffered): require a MailFlow token on
-    every request except /health and keep it for the outgoing calls. Whether the token is valid,
-    unexpired and has the scope is MailFlow's to decide on each call."""
+    every request except /health and keep it for the outgoing calls. On `initialize` MailFlow is
+    asked whether the token is real (`check`), so a sign-in form that tries one initialize turns a
+    made-up or revoked token away; after that, validity and scopes are MailFlow's on each call."""
 
-    def __init__(self, app) -> None:
+    def __init__(self, app, check=None) -> None:
         self.app = app
+        self.check = check
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope.get("path") == HEALTH_PATH:
@@ -174,9 +176,69 @@ class TokenCaptureMiddleware:
             return
         reset = _incoming_token.set(token)
         try:
+            if self.check and scope.get("method") == "POST":
+                body = await _read_body(receive)
+                receive = _replay(body)
+                if _is_initialize(body) and (refused := await self.check()):
+                    await _send_json(send, 401, {"error": refused}, [(b"www-authenticate", b"Bearer")])
+                    return
             await self.app(scope, receive, send)
         finally:
             _incoming_token.reset(reset)
+
+
+async def _read_body(receive) -> bytes:
+    body = b""
+    while True:
+        message = await receive()
+        if message["type"] != "http.request":
+            return body
+        body += message.get("body", b"")
+        if not message.get("more_body"):
+            return body
+
+
+def _replay(body: bytes):
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            return {"type": "http.disconnect"}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return receive
+
+
+def _is_initialize(body: bytes) -> bool:
+    try:
+        message = json.loads(body)
+    except ValueError:
+        return False
+    messages = message if isinstance(message, list) else [message]
+    return any(isinstance(m, dict) and m.get("method") == "initialize" for m in messages)
+
+
+async def _send_json(send, status: int, body: dict, extra_headers=()) -> None:
+    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"application/json"), *extra_headers]})
+    await send({"type": "http.response.body", "body": json.dumps(body).encode()})
+
+
+def token_check(client: httpx.AsyncClient):
+    """Ask MailFlow about the request's token (`/api/api-tokens/self`, no scope needed): None when
+    it is real, else why not."""
+
+    async def check() -> str | None:
+        try:
+            response = await client.get("/api/api-tokens/self")
+        except httpx.RequestError as err:
+            return f"Could not reach MailFlow at {mailflow_url()} to check the token: {err}"
+        if response.status_code >= 400:
+            return _error_text(response)
+        return None
+
+    return check
 
 
 # ── MailFlow calls ──────────────────────────────────────────────────────────
@@ -804,20 +866,21 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     return mcp
 
 
-def build_app(mcp: FastMCP):
-    """The ASGI app: FastMCP's streamable HTTP behind the token gate."""
+def build_app(mcp: FastMCP, client: httpx.AsyncClient | None = None):
+    """The ASGI app: FastMCP's streamable HTTP behind the token gate; with `client`, initialize
+    checks the token with MailFlow."""
     path = os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)
-    # FastMCP's DNS-rebinding protection 421s any Host but localhost. This runs behind a reverse
-    # proxy or on the LAN and the token is the gate, so it is open unless MCP_ALLOWED_HOSTS is set.
-    allowed = [h.strip() for h in os.environ.get(MCP_ALLOWED_HOSTS_ENV, "").split(",") if h.strip()]
-    inner = mcp.http_app(path=path, allowed_hosts=allowed) if allowed else mcp.http_app(path=path, host_origin_protection=False)
-    return TokenCaptureMiddleware(inner)
+    # FastMCP's DNS-rebinding protection 421s any Host but localhost. It guards servers without a
+    # login; here every request needs a MailFlow token, so it is off (issue #3).
+    inner = mcp.http_app(path=path, host_origin_protection=False)
+    return TokenCaptureMiddleware(inner, token_check(client) if client else None)
 
 
 def main() -> None:
     host = os.environ.get(MCP_HOST_ENV, DEFAULT_HOST)
     port = int(os.environ.get(MCP_PORT_ENV, DEFAULT_PORT))
-    app = build_app(build_server())
+    client = build_client()
+    app = build_app(build_server(client), client)
     print(f"Serving MailFlow MCP on http://{host}:{port}{os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)} for {mailflow_url()}", file=sys.stderr)
     uvicorn.run(app, host=host, port=port)
 
