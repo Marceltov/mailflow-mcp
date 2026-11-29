@@ -40,7 +40,6 @@ TIMEOUT_ENV = "MAILFLOW_TIMEOUT"  # seconds per MailFlow call
 MCP_HOST_ENV = "MCP_HOST"
 MCP_PORT_ENV = "MCP_PORT"
 MCP_PATH_ENV = "MCP_PATH"
-MCP_ALLOWED_HOSTS_ENV = "MCP_ALLOWED_HOSTS"  # comma-separated Host allowlist (see serve)
 
 DEFAULT_MAILFLOW_URL = "http://mailflow-backend:3000"
 DEFAULT_TIMEOUT = 60.0
@@ -871,10 +870,9 @@ def build_app(mcp: FastMCP, client: httpx.AsyncClient | None = None):
     """The ASGI app: FastMCP's streamable HTTP behind the token gate; with `client`, initialize
     checks the token with MailFlow."""
     path = os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)
-    # FastMCP's DNS-rebinding protection 421s any Host but localhost. This runs behind a reverse
-    # proxy or on the LAN and the token is the gate, so it is open unless MCP_ALLOWED_HOSTS is set.
-    allowed = [h.strip() for h in os.environ.get(MCP_ALLOWED_HOSTS_ENV, "").split(",") if h.strip()]
-    inner = mcp.http_app(path=path, allowed_hosts=allowed) if allowed else mcp.http_app(path=path, host_origin_protection=False)
+    # FastMCP's DNS-rebinding protection 421s any Host but localhost. It guards servers without a
+    # login; here every request needs a MailFlow token, so it is off (issue #3).
+    inner = mcp.http_app(path=path, host_origin_protection=False)
     return TokenCaptureMiddleware(inner, token_check(client) if client else None)
 
 
