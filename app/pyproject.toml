@@ -8,7 +8,7 @@ dependencies = [
     "fastmcp>=4.2.6",
     "httpx2>=2.16",
     "truststore>=0.10",
-    "sesamcp @ git+https://github.com/Marceltov/sesamcp@0ec4be5fc3b68826c1274056763d79f99725645e",
+    "sesamcp @ git+https://github.com/Marceltov/sesamcp@705fcce92e572466979a821b99cb3fe764a04929#subdirectory=python",
 ]
 
 [tool.uv]
