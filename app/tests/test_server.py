@@ -62,6 +62,8 @@ class FakeMailFlow:
         path = request.url.path
         if path in self.status:
             return httpx.Response(self.status[path], json={"error": "This API token does not have the draft scope"})
+        if path == "/api/api-tokens/self":
+            return httpx.Response(200, json={"name": "claude", "scopes": ["read"]})
         if path == "/api/accounts":
             return httpx.Response(200, json=ACCOUNTS)
         if path == f"/api/mail/messages/{MSG}":
@@ -190,7 +192,7 @@ async def test_guarded_transport_raises_before_the_network(fake):
 @pytest.fixture
 def app(fake):
     client = httpx.AsyncClient(base_url="http://mailflow", auth=server.MailFlowTokenAuth(), transport=server.GuardedTransport(httpx.MockTransport(fake)))
-    return server.build_app(server.build_server(client))
+    return server.build_app(server.build_server(client), client)
 
 
 def test_health_is_open(app):
@@ -207,16 +209,38 @@ def test_mcp_endpoint_needs_a_mailflow_token(app, header):
 
 
 @pytest.mark.parametrize("header", [f"Bearer {TOKEN}", TOKEN, f"bearer  {TOKEN}"])
-def test_valid_token_passes_the_gate(app, header):
-    init = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
-    }
+def test_valid_token_passes_the_gate(app, fake, header):
     with TestClient(app) as tc:
-        response = tc.post("/mcp", headers={"Authorization": header, "Accept": "application/json, text/event-stream"}, json=init)
+        response = tc.post("/mcp", headers={"Authorization": header, "Accept": "application/json, text/event-stream"}, json=INIT)
     assert response.status_code == 200
+    assert [c.url.path for c in fake.calls] == ["/api/api-tokens/self"]
+
+
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+}
+
+
+def test_initialize_refuses_a_token_mailflow_does_not_know(app, fake):
+    fake.status["/api/api-tokens/self"] = 401
+    with TestClient(app) as tc:
+        response = tc.post("/mcp", headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/json, text/event-stream"}, json=INIT)
+    assert response.status_code == 401
+    assert "invalid or expired" in response.json()["error"]
+    assert fake.calls[0].headers["authorization"] == f"Bearer {TOKEN}"
+
+
+def test_only_initialize_asks_mailflow(app, fake):
+    with TestClient(app) as tc:
+        tc.post(
+            "/mcp",
+            headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/json, text/event-stream"},
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+    assert [c.url.path for c in fake.calls] == []
 
 
 async def test_token_is_forwarded_as_bearer(mcp, fake):
