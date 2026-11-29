@@ -4,6 +4,10 @@ It reads mail and saves drafts. It never sends: MailFlow's token API has no rout
 this server only calls the routes listed in ALLOWED_CALLS. The server holds no secret: each client
 sends its own MailFlow API token (`mfat_…`), which is forwarded to MailFlow as
 `Authorization: Bearer <token>` (MailFlow's backend/src/middleware/apiTokenAuth.js).
+
+Runs on Sesamcp (https://github.com/Marceltov/sesamcp): the token gate, the token on every call, the
+Host allowlist, /health and the HTTP app come from there. The tools are hand-written: MailFlow has no
+OpenAPI spec.
 """
 
 from __future__ import annotations
@@ -14,7 +18,6 @@ import os
 import re
 import ssl
 import sys
-from contextvars import ContextVar
 from datetime import datetime
 from html.parser import HTMLParser
 from typing import Annotated, Any, Literal
@@ -27,8 +30,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
-from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from sesamcp import server as frame
+from sesamcp.tools.auth import GrantAuth, _incoming_auth
 
 # ── Configuration (environment only) ─────────────────────────────────────────
 
@@ -116,8 +119,8 @@ def verify_tls() -> ssl.SSLContext | bool:
 
 # ── Auth: forward the client's token ────────────────────────────────────────
 
-# The client's MailFlow token for the request being served, set by TokenCaptureMiddleware.
-_incoming_token: ContextVar[str | None] = ContextVar("incoming_token", default=None)
+# The client's Authorization header for the request being served, kept by Sesamcp's token gate.
+_incoming_token = _incoming_auth
 
 
 def bare_token(authorization: str) -> str:
@@ -126,15 +129,9 @@ def bare_token(authorization: str) -> str:
     return rest.strip() if scheme.lower() == "bearer" else authorization.strip()
 
 
-class MailFlowTokenAuth(httpx.Auth):
-    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…`."""
-
-    def auth_flow(self, request):
-        token = _incoming_token.get()
-        if not token:
-            raise RuntimeError("No MailFlow API token for this request.")
-        request.headers["Authorization"] = f"Bearer {token}"
-        yield request
+def MailFlowTokenAuth() -> GrantAuth:  # the name the tests and build_client use
+    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (Sesamcp's GrantAuth)."""
+    return GrantAuth(lambda grant: {"Authorization": f"Bearer {grant['token']}"}, static_variable="token")
 
 
 class GuardedTransport(httpx.AsyncBaseTransport):
@@ -152,10 +149,10 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         await self.inner.aclose()
 
 
-class TokenCaptureMiddleware:
-    """Pure ASGI (so the streamable-HTTP response isn't buffered): require a MailFlow token on
-    every request except /health and keep it for the outgoing calls. Whether the token is valid,
-    unexpired and has the scope is MailFlow's to decide on each call."""
+class TokenFormatGate:
+    """Pure ASGI, in front of Sesamcp's token gate: only a MailFlow token (`mfat_…`, raw or as
+    `Bearer`) gets through, with a 401 that says what to send. Whether the token is valid, unexpired
+    and has the scope is MailFlow's to decide on each call."""
 
     def __init__(self, app) -> None:
         self.app = app
@@ -172,11 +169,7 @@ class TokenCaptureMiddleware:
             await send({"type": "http.response.start", "status": 401, "headers": headers})
             await send({"type": "http.response.body", "body": error})
             return
-        reset = _incoming_token.set(token)
-        try:
-            await self.app(scope, receive, send)
-        finally:
-            _incoming_token.reset(reset)
+        await self.app(scope, receive, send)
 
 
 # ── MailFlow calls ──────────────────────────────────────────────────────────
@@ -780,12 +773,6 @@ the user the text before saving; preview_only=true returns the exact draft witho
         return out
 
 
-def register_health(mcp: FastMCP) -> None:
-    @mcp.custom_route(HEALTH_PATH, methods=["GET"])
-    async def health(_request: Request):
-        return PlainTextResponse("ok")
-
-
 def icons() -> list[Icon]:
     """MailFlow's own icons, served by the MailFlow this server fronts: a client shows the
     connector with MailFlow's logo."""
@@ -800,18 +787,17 @@ def icons() -> list[Icon]:
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     mcp = FastMCP(name="MailFlow", instructions=INSTRUCTIONS, icons=icons())
     register_tools(mcp, MailFlow(client or build_client()))
-    register_health(mcp)
+    frame.register_routes(mcp)
     return mcp
 
 
 def build_app(mcp: FastMCP):
-    """The ASGI app: FastMCP's streamable HTTP behind the token gate."""
+    """The ASGI app: FastMCP's streamable HTTP behind Sesamcp's token gate and the token format check.
+    The Host allowlist is open unless MCP_ALLOWED_HOSTS is set: this runs behind a reverse proxy or on
+    the LAN, and the token is the gate."""
     path = os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)
-    # FastMCP's DNS-rebinding protection 421s any Host but localhost. This runs behind a reverse
-    # proxy or on the LAN and the token is the gate, so it is open unless MCP_ALLOWED_HOSTS is set.
     allowed = [h.strip() for h in os.environ.get(MCP_ALLOWED_HOSTS_ENV, "").split(",") if h.strip()]
-    inner = mcp.http_app(path=path, allowed_hosts=allowed) if allowed else mcp.http_app(path=path, host_origin_protection=False)
-    return TokenCaptureMiddleware(inner)
+    return TokenFormatGate(frame.build_http_app(mcp, "token", path=path, allowed_hosts=allowed or None))
 
 
 def main() -> None:

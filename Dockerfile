@@ -7,6 +7,10 @@ FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS builder
 # which the runtime image has too.
 ENV UV_PYTHON_PREFERENCE=only-system \
     UV_PYTHON_DOWNLOADS=never
+# git: sesamcp is pinned by git tag. Builder stage only; the runtime image doesn't get it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY app/pyproject.toml app/uv.lock ./
 RUN uv sync --frozen --no-dev
