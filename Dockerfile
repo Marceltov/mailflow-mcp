@@ -14,9 +14,11 @@ RUN uv sync --frozen --no-dev
 FROM python:3.13-slim-bookworm
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY app/server.py ./
+COPY app/server.py app/mailflow.svg ./
 ENV PATH="/app/.venv/bin:$PATH" MCP_PORT=8082
-# No root inside the container: the server needs no files and no privileged port.
+# No root inside the container. /data holds the sign-in's logins; a new volume takes over its owner.
+RUN mkdir /data && chown 65534:65534 /data
+VOLUME /data
 USER 65534:65534
 EXPOSE 8082
 HEALTHCHECK --interval=60s --timeout=5s --start-period=15s --retries=3 \

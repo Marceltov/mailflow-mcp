@@ -8,17 +8,18 @@ A signed-in client reads the mail your token allows it to read, and with the org
 
 ```mermaid
 flowchart TD
-  C[MCP client] -->|login token| S[Sign-in]
-  S -->|mfat_ token| M[mailflow-mcp]
+  C[MCP client] -->|login token| M[mailflow-mcp]
+  M -.->|stored encrypted| D[(/data)]
   M -->|mfat_ token| B[MailFlow]
-  S -.->|stored encrypted| D[(/data)]
 ```
 
-Follow the token: the client holds only a login token. The `mfat_…` token is stored once, encrypted, in the sign-in's volume.
+Follow the token: the client holds only a login token. The `mfat_…` token is stored once, encrypted, in the volume at `/data`.
 
 ## Where the gate is
 
-**mailflow-mcp checks no token when a client connects.** It passes on what it is given, and MailFlow judges it on each call. So don't publish it directly: the [sign-in in front](getting-started.md#1-the-sign-ins-configuration) decides who gets in.
+A client gets in only with a login token mailflow-mcp issued, and it issues one only after MailFlow accepted the `mfat_…` token. MailFlow judges that token again on every call. Wrong logins are limited per client address.
+
+**Without `MCP_BASE_URL` and `MCP_OAUTH_SECRET` there is no sign-in**, and the server checks no token when a client connects. Don't publish it like that.
 
 ## Taking access away
 

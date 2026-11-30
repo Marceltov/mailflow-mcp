@@ -1,17 +1,22 @@
 """mailflow-mcp: an MCP server for MailFlow webmail over its personal API tokens.
 
 It reads mail and saves drafts. It never sends: MailFlow's token API has no route that sends, and
-this server only calls the routes listed in ALLOWED_CALLS. The server holds no secret: each client
-sends its own MailFlow API token (`mfat_…`), which is forwarded to MailFlow as
-`Authorization: Bearer <token>` (MailFlow's backend/src/middleware/apiTokenAuth.js).
+this server only calls the routes listed in ALLOWED_CALLS. MailFlow judges the person's API token
+(`mfat_…`) on every call: it goes there as `Authorization: Bearer <token>` (MailFlow's
+backend/src/middleware/apiTokenAuth.js).
 
-Runs on Sesamcp (https://github.com/Marceltov/sesamcp): the token gate, the token on every call, the
-Host allowlist, /health and the HTTP app come from there. The tools are hand-written: MailFlow has no
+Two ways in (ADR 0005). With MCP_BASE_URL and MCP_OAUTH_SECRET, the built-in sign-in: the person pastes the
+token once, it is stored encrypted, and the client gets a login token of this server's. Without them,
+the client sends the MailFlow token itself, or a sign-in in front does.
+
+Runs on Sesamcp (https://github.com/Marceltov/sesamcp): the sign-in, the token gate, the token on every
+call, the Host allowlist, /health and the HTTP app come from there. The tools are hand-written: MailFlow has no
 OpenAPI spec.
 """
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import html
 import os
@@ -19,6 +24,7 @@ import re
 import ssl
 from datetime import datetime
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
@@ -29,6 +35,8 @@ from fastmcp.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
 from sesamcp import server as frame
+from sesamcp.config import load_proxy_hops
+from sesamcp.signin import LoginField, LoginOAuthProvider, LoginRejected, PageTheme, build_store
 from sesamcp.tools.auth import GrantAuth
 
 # ── Configuration (environment only) ─────────────────────────────────────────
@@ -37,6 +45,9 @@ MAILFLOW_URL_ENV = "MAILFLOW_URL"  # MailFlow's backend, e.g. http://mailflow-ba
 PUBLIC_URL_ENV = "MAILFLOW_PUBLIC_URL"  # where the user opens MailFlow, for links; default MAILFLOW_URL
 VERIFY_TLS_ENV = "MAILFLOW_VERIFY_TLS"  # "false" turns certificate checks off (never the default)
 TIMEOUT_ENV = "MAILFLOW_TIMEOUT"  # seconds per MailFlow call
+BASE_URL_ENV = "MCP_BASE_URL"  # the public URL of this server; with the secret, it turns the sign-in on
+OAUTH_SECRET_ENV = "MCP_OAUTH_SECRET"  # encrypts the stored logins
+OAUTH_DIR = Path("/data/oauth")
 
 DEFAULT_MAILFLOW_URL = "http://mailflow-backend:3000"
 DEFAULT_TIMEOUT = 60.0
@@ -73,6 +84,7 @@ ALLOWED_CALLS = (
     ("PATCH", rf"/api/mail/messages/{_UUID}/category"),
     ("POST", r"/api/mail/draft"),
 )
+TOKEN_RE = re.compile(r"mfat_[\x21-\x7e]+")
 _ALLOWED = tuple((method, re.compile(f"^{pattern}$")) for method, pattern in ALLOWED_CALLS)
 
 
@@ -108,6 +120,72 @@ def verify_tls() -> ssl.SSLContext | bool:
 def mailflow_auth() -> GrantAuth:
     """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (Sesamcp's GrantAuth)."""
     return GrantAuth(lambda grant: {"Authorization": f"Bearer {grant['token']}"}, static_variable="token")
+
+
+def sign_in_wanted() -> bool:
+    values = [os.environ.get(name, "").strip() for name in (BASE_URL_ENV, OAUTH_SECRET_ENV)]
+    if any(values) and not all(values):
+        raise RuntimeError(f"{BASE_URL_ENV} and {OAUTH_SECRET_ENV} turn the sign-in on together: set both, or neither.")
+    return all(values)
+
+
+def build_sign_in(client: httpx.AsyncClient) -> LoginOAuthProvider:
+    """The sign-in page: one field for the MailFlow token, tried on MailFlow before it is accepted.
+
+    No verify_static: only a token this server issued gets in, so a client with anything else is told to sign in
+    instead of looking connected while every call fails."""
+
+    async def check_login(form: dict) -> dict:
+        token = form.get("token", "").strip()
+        if not TOKEN_RE.fullmatch(token):
+            raise LoginRejected("This is no MailFlow API token: it starts with mfat_.")
+
+        def with_token(request):
+            request.headers["Authorization"] = f"Bearer {token}"
+            return request
+
+        try:
+            response = await client.get("/api/api-tokens/self", auth=with_token)
+        except httpx.RequestError:
+            raise LoginRejected("MailFlow is unreachable, try again later.") from None
+        if response.status_code in (401, 403):
+            raise LoginRejected("MailFlow does not accept this token: it is wrong, expired or revoked.")
+        if not response.is_success:
+            raise LoginRejected(f"MailFlow answered {response.status_code}, try again later.")
+        if "json" not in response.headers.get("content-type", ""):  # a web page: MAILFLOW_URL is not MailFlow's API
+            raise LoginRejected("MAILFLOW_URL does not lead to MailFlow's API. Ask whoever runs this server.")
+        return {"token": token}
+
+    return LoginOAuthProvider(
+        base_url=frame.validate_base_url(os.environ[BASE_URL_ENV]),
+        store=build_store(OAUTH_DIR, secret=os.environ[OAUTH_SECRET_ENV].strip(), salt="mailflow-mcp-oauth"),
+        service_name="MailFlow",
+        fields=[
+            LoginField(
+                "token",
+                "API token",
+                type="password",
+                required=True,
+                autocomplete="off",
+                icon="key",
+                link=("Open MailFlow", public_url()) if os.environ.get(PUBLIC_URL_ENV, "").strip() else None,
+                path=("Settings", "Security", "API tokens"),
+                bullets=("Scopes", ("read", "organize", "draft")),
+            )
+        ],
+        check_login=check_login,
+        token_prefix="mailflowmcp_",
+        proxy_hops=load_proxy_hops(os.environ),
+        # MailFlow's violet; its own #7c6af7 is too light under white text.
+        theme=PageTheme(
+            light={"accent": "#5340d6", "accent-hover": "#3f2fb0", "focus": "#5340d6"},
+            dark={"accent": "#9b82ff", "accent-hover": "#b9a8ff", "focus": "#9b82ff"},
+            logo="data:image/svg+xml;base64," + base64.b64encode(Path(__file__).with_name("mailflow.svg").read_bytes()).decode(),
+            logo_ratio=1,
+            logo_tint=False,
+            logo_name=True,
+        ),
+    )
 
 
 class GuardedTransport(httpx.AsyncBaseTransport):
@@ -738,15 +816,19 @@ def icons() -> list[Icon]:
 
 
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
-    mcp = FastMCP(name="MailFlow", instructions=INSTRUCTIONS, icons=icons())
-    register_tools(mcp, MailFlow(client or build_client()))
-    frame.register_routes(mcp)
+    client = client or build_client()
+    auth = build_sign_in(client) if sign_in_wanted() else None
+    mcp = FastMCP(name="MailFlow", instructions=INSTRUCTIONS, icons=icons(), auth=auth)
+    register_tools(mcp, MailFlow(client))
+    # claude.ai shows the connector with the icon of the server's own address.
+    frame.register_routes(mcp, icons()[0].src if auth and os.environ.get(PUBLIC_URL_ENV, "").strip() else None)
     return mcp
 
 
 def build_app(client: httpx.AsyncClient | None = None):
-    """The app production serves: Sesamcp's, in token mode. MailFlow judges the token."""
-    return frame.app_from_env(build_server(client), "token")
+    """The app production serves: Sesamcp's, with the sign-in or in token mode."""
+    mcp = build_server(client)
+    return frame.app_from_env(mcp, "oauth" if mcp.auth else "token")
 
 
 def main() -> None:
