@@ -34,7 +34,7 @@ Publish it over HTTPS behind your reverse proxy. The server holds no secret: eac
 | `MAILFLOW_TIMEOUT` | `60` | seconds per MailFlow call |
 | `MCP_HOST`, `MCP_PORT`, `MCP_PATH` | `0.0.0.0`, `8082`, `/mcp` | where the server listens |
 
-`GET /health` answers `ok` without a token. On `initialize` the server asks MailFlow whether the token is real (`/api/api-tokens/self`) and answers 401 if not, so a login form that tries one `initialize` (mcp-login-proxy's `login.upstream`) turns a made-up or revoked token away.
+`GET /health` answers `ok` without a token. MailFlow judges the token on each call; the server does not check it on `initialize`. A sign-in in front must therefore try the token on MailFlow's `/api/api-tokens/self` itself (Sesamcp's `login.verify`): with `login.upstream`, any text would be let in.
 
 ## Connect a client
 
@@ -53,4 +53,4 @@ cd app && MAILFLOW_URL=https://mail.example.org MAILFLOW_TOKEN=mfat_… uv run p
 dev/check-allowlist.sh   # has MailFlow's token allowlist changed upstream?
 ```
 
-License: AGPL-3.0-or-later.
+License: AGPL-3.0-or-later. Runs on [Sesamcp](https://github.com/Marceltov/sesamcp).
