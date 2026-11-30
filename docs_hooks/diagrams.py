@@ -57,7 +57,9 @@ LOGO = base64.b64encode((Path(__file__).parents[1] / "docs/assets/mailflow.svg")
 
 def icon(name, actor=False):
     if name.startswith("MailFlow"):
-        return f'<image width="24" height="24" href="data:image/svg+xml;base64,{LOGO}"/>'
+        # Not `href`: Material's instant navigation sets .href on every element that has one, and an SVG image's is
+        # read-only, so the script stops and the page never changes.
+        return f'<image width="24" height="24" xlink:href="data:image/svg+xml;base64,{LOGO}"/>'
     svg = (ICONS / f"{'account' if actor else ICON.get(name, 'cube-outline')}.svg").read_text(encoding="utf-8")
     return re.search(r'<path d="[^"]+"\s*/>', svg)[0]
 
