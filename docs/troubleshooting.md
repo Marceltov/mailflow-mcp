@@ -6,7 +6,7 @@
 
 ## Connected, but every call says "Not authenticated"
 
-Something that is no MailFlow token was passed on. Take `static_tokens` out of `sesamcp.yaml` and restart Sesamcp; then sign in again, or remove and add the connector.
+Something that is no MailFlow token was passed on. Take `static_tokens` out of `sign-in.yaml` and restart the sign-in; then sign in again, or remove and add the connector.
 
 ## MailFlow won't create a token
 
@@ -19,7 +19,7 @@ sequenceDiagram
   participant A as Authentik
   P->>M: Confirm, first time
   M->>A: ask for the password again
-  A->>P: password, please
+  A-->>P: password, please
   A-->>M: a login made just now
   Note over M: accepted
   P->>M: Confirm, later in the same session
