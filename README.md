@@ -14,7 +14,7 @@ The token's scopes decide what a client may do: a tool whose scope the token lac
 
 [mailflow-mcp.marceltov.de](https://mailflow-mcp.marceltov.de/): [quick start](https://mailflow-mcp.marceltov.de/getting-started/), [connect a client](https://mailflow-mcp.marceltov.de/connecting/), [tools](https://mailflow-mcp.marceltov.de/tools/), [security](https://mailflow-mcp.marceltov.de/security/), [troubleshooting](https://mailflow-mcp.marceltov.de/troubleshooting/).
 
-**Don't publish the server directly.** It checks no token when a client connects; put [Sesamcp](https://github.com/Marceltov/sesamcp) in front, as the quick start shows. Once it runs:
+**Don't publish the server directly.** It checks no token when a client connects; put the sign-in from the quick start in front. Once it runs:
 
 ```bash
 claude mcp add mailflow --scope user --transport http https://mailflow-mcp.example.org/mcp

@@ -124,6 +124,7 @@ body {
 .mf-card .twemoji svg { width: 1.1rem; height: 1.1rem; }
 
 @media screen and (max-width: 44.9375em) {
+  .md-typeset h1 { font-size: 1.4rem; }
   .md-typeset .mf-hero h1 { font-size: 1.75rem; }
 }
 
@@ -133,3 +134,29 @@ body {
 
 /* No box over the glow behind the sidebar titles. */
 .md-nav--secondary .md-nav__title { background: none; box-shadow: none; }
+
+/* Sequence diagrams, drawn by docs_hooks/diagrams.py. */
+.md-typeset .mf-seq { width: 100%; max-width: none; margin: 1.4em 0; padding: 1.2rem; box-sizing: border-box; border: 1px solid var(--mf-border); border-radius: 1rem; background: var(--mf-card); }
+.mf-seq svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: var(--md-text-font-family), sans-serif; overflow: visible; }
+.md-typeset .mf-seq .mf-seq-narrow { display: none; }
+.mf-seq-head rect { fill: var(--mf-mist); stroke: var(--mf-accent); stroke-opacity: 0.45; }
+.mf-seq-head path { fill: var(--mf-accent); }
+.mf-seq-head text { fill: var(--mf-ink); font-weight: 600; }
+.mf-seq-life { stroke: var(--mf-accent); stroke-opacity: 0.35; stroke-dasharray: 2 5; }
+.mf-seq-step text { fill: var(--mf-ink); stroke: var(--mf-card); stroke-width: 6; stroke-linejoin: round; paint-order: stroke; }
+.mf-seq-you rect { fill: var(--mf-button); }
+.mf-seq-you text { fill: #ffffff; font-weight: 600; }
+.mf-seq-note rect { fill: var(--mf-mist); stroke: var(--mf-accent); stroke-dasharray: 4 3; }
+.mf-seq-note text { fill: var(--mf-ink); }
+.mf-seq-arrow { fill: none; stroke: var(--mf-accent); stroke-width: 2; }
+.mf-seq-reply { stroke-dasharray: 2 5; stroke-linecap: round; }
+.mf-seq-tip, .mf-seq-dot { fill: var(--mf-accent); }
+.mf-seq-from { fill: var(--mf-card); stroke: var(--mf-accent); stroke-width: 2; }
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .mf-seq { padding: 0.7rem 0.4rem; }
+  .md-typeset .mf-seq .mf-seq-wide { display: none; }
+  .md-typeset .mf-seq .mf-seq-narrow { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-seq-dot { display: none; }
+}

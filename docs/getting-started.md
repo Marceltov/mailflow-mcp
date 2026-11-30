@@ -1,23 +1,23 @@
 # Quick start
 
-You need a running MailFlow 4.3 or later (personal API tokens), Docker Compose, and a reverse proxy with HTTPS. Two containers join MailFlow's network: mailflow-mcp, and [Sesamcp](https://sesamcp.marceltov.de/) as the sign-in in front of it.
+You need a running MailFlow 4.3 or later (personal API tokens), Docker Compose, and a reverse proxy with HTTPS. Two containers join MailFlow's network: mailflow-mcp, and a sign-in in front of it.
 
 ```mermaid
 flowchart TD
   C[MCP client] -->|HTTPS| R[Reverse proxy]
   subgraph N["MailFlow's Docker network"]
-    S[Sesamcp] -->|MCP calls| M[mailflow-mcp]
+    S[Sign-in] -->|MCP calls| M[mailflow-mcp]
     M -->|API calls| B[MailFlow backend]
     S -->|tries the token| B
   end
   R -->|port 8081| S
 ```
 
-Only Sesamcp is reachable from outside; mailflow-mcp publishes no port.
+Only the sign-in is reachable from outside; mailflow-mcp publishes no port.
 
 ## 1. The sign-in's configuration
 
-Save as `sesamcp.yaml`:
+Save as `sign-in.yaml`:
 
 ```yaml
 service_name: MailFlow
@@ -35,7 +35,7 @@ health: http://mailflow-mcp:8082/health
 
 !!! warning "Keep `login.verify`, and leave `static_tokens` out"
 
-    mailflow-mcp answers `initialize` to anyone, so `login.upstream` would let any text in. With `static_tokens`, a token Sesamcp did not issue would be passed on to MailFlow: the client looks connected, every call fails, and it never asks for a sign-in.
+    mailflow-mcp answers `initialize` to anyone, so `login.upstream` would let any text in. With `static_tokens`, a token the sign-in did not issue would be passed on to MailFlow: the client looks connected, every call fails, and it never asks for a sign-in.
 
 ## 2. The containers
 
@@ -56,7 +56,7 @@ services:
       MCP_OAUTH_SECRET: ${MCP_OAUTH_SECRET}   # openssl rand -hex 32
       # MCP_PROXY_HOPS: "2"   # reverse proxies in front, when more than one
     volumes:
-      - ./sesamcp.yaml:/config/sesamcp.yaml:ro
+      - ./sign-in.yaml:/config/sesamcp.yaml:ro
       - mcp-login:/data
     ports:
       - "8081:8081"
