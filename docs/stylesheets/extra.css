@@ -1,91 +1,135 @@
-/* Sealing wax and letter paper: Claude writes the letter, the person seals it.
-   Wax red for links, petrol ink for hover and focus. */
+/* MailFlow's look (mailflow.sh and its app): near-black indigo, violet, Syne headings, Inter text,
+   rounded cards. Dark values are MailFlow's own; light ones are derived from its logo's violet.
+   Where MailFlow's violet or grey is below 4.5:1 for text, a stronger one is used. */
+@import url("https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&display=swap");
+
 :root > * {
-  --mf-wax: #a8323f;
-  --mf-petrol: #0f6370;
-  --mf-ink: #2a2226;
-  --mf-mist: #f6f0ee;
+  --mf-accent: #5340d6;
+  --mf-accent-hover: #3f2fb0;
+  --mf-button: #5340d6;
+  --mf-ink: #17162e;
+  --mf-text: #3a3960;
+  --mf-mist: #f3f1fe;
+  --mf-card: #f8f7ff;
+  --mf-border: rgba(83, 64, 214, 0.18);
+  --mf-tile: rgba(83, 64, 214, 0.1);
+  --mf-gradient: linear-gradient(135deg, #3f2fb0 0%, #5340d6 50%, #7456e8 100%);
+  --mf-glow: rgba(124, 106, 247, 0.14);
 
   --md-primary-fg-color: #ffffff;
   --md-primary-fg-color--light: #ffffff;
   --md-primary-fg-color--dark: #ffffff;
   --md-primary-bg-color: var(--mf-ink);
-  --md-primary-bg-color--light: #6b5a60;
-  --md-accent-fg-color: var(--mf-petrol);
-  --md-typeset-a-color: var(--mf-wax);
-  --md-typeset-color: var(--mf-ink);
+  --md-primary-bg-color--light: #57557c;
+  --md-accent-fg-color: var(--mf-accent-hover);
+  --md-typeset-a-color: var(--mf-accent);
+  --md-typeset-color: var(--mf-text);
   --md-code-bg-color: var(--mf-mist);
-  --md-footer-bg-color: #2a1a1e;
-  --md-footer-bg-color--dark: #1f1316;
+  --md-footer-bg-color: #0d0d1c;
+  --md-footer-bg-color--dark: #06060f;
 
   --md-mermaid-font-family: var(--md-text-font-family), sans-serif;
-  --md-mermaid-edge-color: var(--mf-wax);
+  --md-mermaid-edge-color: var(--mf-accent);
   --md-mermaid-node-bg-color: var(--mf-mist);
   --md-mermaid-node-fg-color: var(--mf-ink);
   --md-mermaid-label-bg-color: var(--md-default-bg-color);
   --md-mermaid-label-fg-color: var(--mf-ink);
   --md-mermaid-sequence-actor-bg-color: var(--mf-mist);
   --md-mermaid-sequence-actor-fg-color: var(--mf-ink);
-  --md-mermaid-sequence-actor-border-color: var(--mf-wax);
+  --md-mermaid-sequence-actor-border-color: var(--mf-accent);
   --md-mermaid-sequence-actor-line-color: var(--md-default-fg-color--lighter);
   --md-mermaid-sequence-message-fg-color: var(--mf-ink);
-  --md-mermaid-sequence-message-line-color: var(--mf-wax);
+  --md-mermaid-sequence-message-line-color: var(--mf-accent);
   --md-mermaid-sequence-note-bg-color: var(--mf-mist);
-  --md-mermaid-sequence-note-border-color: var(--mf-wax);
+  --md-mermaid-sequence-note-border-color: var(--mf-accent);
   --md-mermaid-sequence-note-fg-color: var(--mf-ink);
 }
 
 [data-md-color-scheme="slate"] {
-  --md-hue: 350;
-  --mf-wax: #f0909a;
-  --mf-petrol: #6fc6d2;
-  --mf-ink: #eee3e5;
-  --mf-mist: hsla(350, 12%, 19%, 1);
-  --md-default-bg-color: hsla(350, 12%, 11%, 1);
-  --md-primary-fg-color: hsla(350, 12%, 11%, 1);
-  --md-primary-fg-color--light: hsla(350, 12%, 11%, 1);
-  --md-primary-fg-color--dark: hsla(350, 12%, 11%, 1);
+  --md-hue: 240;
+  --mf-accent: #a89df8;
+  --mf-accent-hover: #c4b8ff;
+  --mf-ink: #f0f0fc;
+  --mf-text: #b4b4d6;
+  --mf-mist: #1a1a38;
+  --mf-card: #12122a;
+  --mf-border: rgba(255, 255, 255, 0.08);
+  --mf-tile: rgba(124, 106, 247, 0.18);
+  --mf-gradient: linear-gradient(135deg, #7c6af7 0%, #a89df8 50%, #c4b8ff 100%);
+  --mf-glow: rgba(124, 106, 247, 0.22);
+
+  --md-default-bg-color: #06060f;
+  --md-default-fg-color--lightest: rgba(255, 255, 255, 0.08);
+  --md-primary-fg-color: #06060f;
+  --md-primary-fg-color--light: #06060f;
+  --md-primary-fg-color--dark: #06060f;
   --md-primary-bg-color: var(--mf-ink);
-  --md-typeset-a-color: var(--mf-wax);
-  --md-typeset-color: var(--mf-ink);
+  --md-primary-bg-color--light: #a0a0c8;
+  --md-typeset-a-color: var(--mf-accent);
+  --md-typeset-color: var(--mf-text);
 }
 
+/* The violet glow at the top right of MailFlow's homepage. */
+body {
+  background-image: radial-gradient(40rem 28rem at 82% 4rem, var(--mf-glow), transparent);
+  background-repeat: no-repeat;
+}
 .md-header,
 .md-header--shadow {
   border-bottom: 1px solid var(--md-default-fg-color--lightest);
   box-shadow: none;
 }
+.md-header__topic:first-child .md-ellipsis { font-family: Syne, sans-serif; font-weight: 700; }
+.md-search__form { border-radius: 0.4rem; }
 .md-search__input,
-.md-search__input:hover {
-  background-color: var(--mf-mist);
-  color: var(--mf-ink);
-}
+.md-search__input:hover { background-color: var(--mf-mist); color: var(--mf-ink); border-radius: 0.4rem; }
 .md-search__input::placeholder,
-.md-search__icon {
-  color: var(--md-default-fg-color--light);
-}
+.md-search__icon { color: var(--mf-text); }
 @media screen and (min-width: 76.25em) {
   .md-nav--primary > .md-nav__title { display: none; }
 }
 
-.md-typeset { font-size: 0.82rem; line-height: 1.65; }
-.md-typeset h1 { color: var(--mf-ink); font-weight: 700; letter-spacing: -0.015em; }
-.md-typeset h2 { font-weight: 700; letter-spacing: -0.01em; }
+.md-typeset { font-size: 0.8rem; line-height: 1.7; }
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 { font-family: Syne, var(--md-text-font-family), sans-serif; color: var(--mf-ink); letter-spacing: -0.02em; font-weight: 700; }
+.md-typeset h1 { font-weight: 800; }
 .md-typeset a:focus-visible,
-.md-nav__link:focus-visible { outline: 2px solid var(--mf-petrol); outline-offset: 2px; }
+.md-nav__link:focus-visible { outline: 2px solid var(--mf-accent); outline-offset: 2px; }
+.md-typeset pre > code,
+.md-typeset .admonition,
+.md-typeset table:not([class]) { border-radius: 0.6rem; }
+.md-typeset pre > code { border: 1px solid var(--mf-border); }
+.md-typeset td:first-child code { white-space: nowrap; word-break: normal; }
 
-.md-typeset .mf-hero h1 { font-size: 2.4rem; line-height: 1.1; max-width: 14em; text-wrap: balance; }
-.mf-hero__lead { font-size: 1.05rem; line-height: 1.55; max-width: 34em; }
-.md-typeset .md-button { margin: 0.3rem 0.4rem 0.3rem 0; color: var(--mf-wax); border-color: currentColor; }
-.md-typeset .md-button--primary { background-color: var(--mf-wax); border-color: var(--mf-wax); color: #ffffff; }
-[data-md-color-scheme="slate"] .md-typeset .md-button--primary { color: #2a1014; }
+/* Home */
+.mf-hero { text-align: center; padding: 1rem 0 1.2rem; }
+.md-typeset .mf-hero h1 { font-size: 2.7rem; line-height: 1.12; margin: 0.6rem 0 1rem; }
+.mf-hero h1 span { display: block; background: var(--mf-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mf-hero h1 .headerlink, .mf-hero .md-content__button { display: none; }
+.md-typeset .mf-hero__pill { display: inline-block; margin: 0; padding: 0.25rem 0.8rem; border: 1px solid var(--mf-border); border-radius: 2rem; background: var(--mf-tile); color: var(--mf-accent); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.md-typeset .mf-hero__lead { font-size: 0.92rem; max-width: 32em; margin: 0 auto 1.4rem; }
+.md-typeset .md-button { margin: 0.25rem; border-radius: 0.6rem; border: 1px solid var(--mf-border); color: var(--mf-ink); font-weight: 500; }
+.md-typeset .md-button--primary { background: var(--mf-button); border-color: var(--mf-button); color: #ffffff; box-shadow: 0 0 1.2rem var(--mf-glow); }
 .md-typeset .md-button:hover,
-.md-typeset .md-button:focus { background-color: var(--mf-petrol); border-color: var(--mf-petrol); color: #ffffff; }
+.md-typeset .md-button:focus { background: var(--mf-accent-hover); border-color: var(--mf-accent-hover); color: #ffffff; }
 [data-md-color-scheme="slate"] .md-typeset .md-button:hover,
-[data-md-color-scheme="slate"] .md-typeset .md-button:focus { color: #06262b; }
+[data-md-color-scheme="slate"] .md-typeset .md-button:focus { color: #12122a; }
+
+.md-typeset .mf-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.8rem; margin: 1.2rem 0; }
+.md-typeset .mf-card { display: block; padding: 1.1rem; border: 1px solid var(--mf-border); border-radius: 1rem; background: var(--mf-card); color: var(--mf-text); }
+.md-typeset .mf-card:hover { border-color: var(--mf-accent); }
+.md-typeset .mf-card strong { display: block; margin: 0.7rem 0 0.2rem; font-family: Syne, sans-serif; font-size: 0.85rem; color: var(--mf-ink); }
+.mf-card .twemoji { display: inline-flex; padding: 0.45rem; border: 1px solid var(--mf-border); border-radius: 0.6rem; background: var(--mf-tile); color: var(--mf-accent); height: auto; }
+.mf-card .twemoji svg { width: 1.1rem; height: 1.1rem; }
+
 @media screen and (max-width: 44.9375em) {
-  .md-typeset .mf-hero h1 { font-size: 1.8rem; }
+  .md-typeset .mf-hero h1 { font-size: 1.75rem; }
 }
 
-/* Tool and variable names stay on one line. */
-.md-typeset td:first-child code { white-space: nowrap; word-break: normal; }
+/* Cards of one row are equally tall; their paragraphs add no gap of their own. */
+.md-typeset .mf-cards > p { margin: 0; display: flex; }
+.md-typeset .mf-cards .mf-card { flex: 1; }
+
+/* No box over the glow behind the sidebar titles. */
+.md-nav--secondary .md-nav__title { background: none; box-shadow: none; }
