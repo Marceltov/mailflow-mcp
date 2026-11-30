@@ -21,7 +21,14 @@ CI (`.github/workflows/publish.yml`): tests and Ruff on every push and PR; every
 - **Against a live instance, only read.** `dev/live-smoke.py` calls read tools only and prints shapes, never mail content. Organize tools change the user's mail: against a live instance only what the user asked for. A draft against the live instance only after the user has seen its full text.
 - **Drafts follow MailFlow's composer**: reply headers, quote format and alias choice mirror `frontend/src/utils/composeFromMessage.js`; signature off is `editedSignature: ""`; the account's automatic Cc/Bcc are added. MailFlow's draft guard (`middleware/apiTokenGuards.js`) refuses HTML, attachments and replacing a draft.
 
+## Docs
+
+The site is `docs/` with `mkdocs.yml` (Material, published from `main` to mailflow-mcp.marceltov.de). A change to a tool, a setting or the sign-in changes its page in the same pull request. Build: `uvx --with mkdocs-material==9.7.7 --with 'mkdocs<2' mkdocs build --strict`.
+
 ## Conventions left out
+
+- The docs site wears MailFlow's look (its colours, Syne, Inter, the gradient line, the glow) instead of a palette of its own and Atkinson, as the maintainer asked; the icon is its own, not MailFlow's logo.
+- No values and roadmap pages yet, as in the sibling servers: what they say is the maintainer's to decide.
 
 - No `src/` layout or build backend (`package = false`): the single-module shape of paperless-ngx-mcp, chosen on purpose.
 - No OpenAPI spec: MailFlow has none and the tools are hand-written against its route handlers.
