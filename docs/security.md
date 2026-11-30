@@ -8,13 +8,13 @@ A signed-in client reads the mail your token allows it to read, and with the org
 
 ```mermaid
 flowchart TD
-  C[MCP client] -->|Sesamcp's token| S[Sesamcp]
+  C[MCP client] -->|login token| S[Sign-in]
   S -->|mfat_ token| M[mailflow-mcp]
   M -->|mfat_ token| B[MailFlow]
   S -.->|stored encrypted| D[(/data)]
 ```
 
-Follow the token: the client holds only Sesamcp's. The `mfat_…` token is stored once, encrypted, in Sesamcp's volume.
+Follow the token: the client holds only a login token. The `mfat_…` token is stored once, encrypted, in the sign-in's volume.
 
 ## Where the gate is
 
@@ -22,7 +22,7 @@ Follow the token: the client holds only Sesamcp's. The `mfat_…` token is store
 
 ## Taking access away
 
-- **One client:** remove its connector. Whether that also ends its login at Sesamcp depends on the client; revoking the token always cuts it off.
+- **One client:** remove its connector. Whether that also ends its login depends on the client; revoking the token always cuts it off.
 - **Every client with one token:** revoke the token in MailFlow (Settings → Security → API tokens). The next call is refused.
 - **Everyone:** change `MCP_OAUTH_SECRET`. All stored logins become unreadable.
 

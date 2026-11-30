@@ -13,4 +13,4 @@ mailflow-mcp is configured by environment variables only.
 
 `GET /health` answers `ok` without a token. The defaults for host and port are the image's; outside it the port is 8081.
 
-The sign-in in front has its own settings: [Sesamcp's configuration](https://sesamcp.marceltov.de/configuration/).
+The sign-in in front has its own settings: [its configuration](https://sesamcp.marceltov.de/configuration/).

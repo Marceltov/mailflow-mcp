@@ -25,7 +25,11 @@ CI (`.github/workflows/publish.yml`): tests and Ruff on every push and PR; every
 
 The site is `docs/` with `mkdocs.yml` (Material, published from `main` to mailflow-mcp.marceltov.de). A change to a tool, a setting or the sign-in changes its page in the same pull request. Build: `uvx --with mkdocs-material==9.7.7 --with 'mkdocs<2' mkdocs build --strict`.
 
+Sequence diagrams are Mermaid in the page and drawn as SVG by `docs_hooks/diagrams.py`, which knows only part of the syntax. In the docs and README the piece in front is "the sign-in"; Sesamcp is named only where its image, its path or a link needs it.
+
 ## Conventions left out
+
+- The ADRs are not in the menu; Development lists them, collapsed.
 
 - The docs site wears MailFlow's look (its colours, Syne, Inter, the gradient line, the glow) instead of a palette of its own and Atkinson, as the maintainer asked; the icon is its own, not MailFlow's logo.
 - No values and roadmap pages yet, as in the sibling servers: what they say is the maintainer's to decide.
