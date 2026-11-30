@@ -4,9 +4,13 @@
 
 401: the token is invalid, revoked or expired. Create a new one in MailFlow and sign in to the connector again. 403: usually the token lacks a scope, and the message names it.
 
-## Connected, but every call says "Not authenticated"
+## The sign-in page says MailFlow is unreachable
 
-Something that is no MailFlow token was passed on. Take `static_tokens` out of `sign-in.yaml` and restart the sign-in; then sign in again, or remove and add the connector.
+`MAILFLOW_URL` has to lead to MailFlow's backend from inside the container, so both need to be on the same Docker network.
+
+## The container doesn't start
+
+`docker compose logs mailflow-mcp` names the reason: `MCP_BASE_URL` and `MCP_OAUTH_SECRET` are set both or not at all, and the URL is HTTPS.
 
 ## MailFlow won't create a token
 

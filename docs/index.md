@@ -45,4 +45,4 @@ sequenceDiagram
 
 The filled steps are yours, and sending is one of them: no tool does it.
 
-mailflow-mcp is a separate project. It is not made or endorsed by MailFlow's authors.
+mailflow-mcp is a separate project. It is not made or endorsed by MailFlow's authors; the icon is [MailFlow's](https://github.com/maathimself/mailflow).

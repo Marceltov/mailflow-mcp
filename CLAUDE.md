@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The token gate, the token on every call, the Host allowlist, `/health` and the HTTP app come from [Sesamcp](https://github.com/Marceltov/sesamcp) (ADR 0004), unchanged: no gate or middleware of its own. The server holds no secret: it forwards the client's `mfat_…` token to MailFlow as `Authorization: Bearer <token>`.
+MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The sign-in, the token gate, the token on every call, the Host allowlist, `/health` and the HTTP app come from [Sesamcp](https://github.com/Marceltov/sesamcp) (ADR 0004, 0005), unchanged: no gate or middleware of its own. `MCP_BASE_URL` and `MCP_OAUTH_SECRET` turn the sign-in on: the `mfat_…` token is stored encrypted in `/data/oauth`, and only tokens the server issued get in. Without them (token mode) it forwards the client's `mfat_…` token; keep that working, deployments with a sign-in of their own in front rely on it.
 
 ## Commands
 
@@ -25,13 +25,13 @@ CI (`.github/workflows/publish.yml`): tests and Ruff on every push and PR; every
 
 The site is `docs/` with `mkdocs.yml` (Material, published from `main` to mailflow-mcp.marceltov.de). A change to a tool, a setting or the sign-in changes its page in the same pull request. Build: `uvx --with mkdocs-material==9.7.7 --with 'mkdocs<2' mkdocs build --strict`.
 
-Sequence diagrams are Mermaid in the page and drawn as SVG by `docs_hooks/diagrams.py`, which knows only part of the syntax. In the docs and README the piece in front is "the sign-in"; Sesamcp is named only where its image, its path or a link needs it.
+Diagrams are Mermaid in the page and drawn as SVG by `docs_hooks/diagrams.py`, which knows only part of the syntax. Sesamcp is one library used: the docs name it once, in How it works, and never ask the reader to configure it.
 
 ## Conventions left out
 
 - The ADRs are not in the menu; Development lists them, collapsed.
 
-- The docs site wears MailFlow's look (its colours, Syne, Inter, the gradient line, the glow) instead of a palette of its own and Atkinson, as the maintainer asked; the icon is its own, not MailFlow's logo.
+- The docs site wears MailFlow's look (its colours, Syne, Inter, the gradient line, the glow) instead of a palette of its own and Atkinson, as the maintainer asked; the icon is MailFlow's own `favicon.svg` (AGPL-3.0, as this repository; copies in `docs/assets` and `app`).
 - No values and roadmap pages yet, as in the sibling servers: what they say is the maintainer's to decide.
 
 - No `src/` layout or build backend (`package = false`): the single-module shape of paperless-ngx-mcp, chosen on purpose.

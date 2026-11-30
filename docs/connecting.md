@@ -21,18 +21,18 @@ Create a token in MailFlow (Settings → Security → API tokens) with the [scop
 sequenceDiagram
   actor P as You
   participant C as Client
-  participant S as Sign-in
+  participant S as mailflow-mcp
   participant B as MailFlow
   P->>C: add the server
   C->>S: connect without a token
   S-->>C: 401, sign in here
-  P->>S: the form, with your mfat_ token
+  P->>S: the sign-in page, with your mfat_ token
   S->>B: try the token
   B-->>S: valid
-  S-->>C: a login token of its own
+  S-->>C: a login token
 ```
 
-Follow your token: it goes to the sign-in, which tries it once. The client only ever holds the login token. [What happens on a tool call](how-it-works.md#a-tool-call)
+Follow your token: it goes to mailflow-mcp, which tries it on MailFlow and stores it encrypted. The client only ever holds the login token. [What happens on a tool call](how-it-works.md#a-tool-call)
 
 ## Renewing the token
 
