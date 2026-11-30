@@ -15,7 +15,7 @@ FROM python:3.13-slim-bookworm
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY app/server.py ./
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" MCP_PORT=8082
 # No root inside the container: the server needs no files and no privileged port.
 USER 65534:65534
 EXPOSE 8082
