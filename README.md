@@ -14,7 +14,7 @@ The token's scopes decide what a client may do: a tool whose scope the token lac
 
 [mailflow-mcp.marceltov.de](https://mailflow-mcp.marceltov.de/): [quick start](https://mailflow-mcp.marceltov.de/getting-started/), [connect a client](https://mailflow-mcp.marceltov.de/connecting/), [tools](https://mailflow-mcp.marceltov.de/tools/), [security](https://mailflow-mcp.marceltov.de/security/), [troubleshooting](https://mailflow-mcp.marceltov.de/troubleshooting/).
 
-**Don't publish the server directly.** It checks no token when a client connects; put the sign-in from the quick start in front. Once it runs:
+It is one container next to MailFlow; the [quick start](https://mailflow-mcp.marceltov.de/getting-started/) has the compose file. The sign-in is built in and turned on by `MCP_BASE_URL` and `MCP_OAUTH_SECRET`; don't publish the server without it. Once it runs:
 
 ```bash
 claude mcp add mailflow --scope user --transport http https://mailflow-mcp.example.org/mcp
@@ -22,4 +22,4 @@ claude mcp add mailflow --scope user --transport http https://mailflow-mcp.examp
 
 then `/mcp` to sign in with a MailFlow API token.
 
-Not made or endorsed by MailFlow's authors. License: AGPL-3.0-or-later. Runs on [Sesamcp](https://github.com/Marceltov/sesamcp).
+Not made or endorsed by MailFlow's authors; the icon is MailFlow's. License: AGPL-3.0-or-later. Runs on [Sesamcp](https://github.com/Marceltov/sesamcp).

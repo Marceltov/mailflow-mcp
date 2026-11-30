@@ -28,21 +28,6 @@
   --md-footer-bg-color: #0d0d1c;
   --md-footer-bg-color--dark: #06060f;
 
-  --md-mermaid-font-family: var(--md-text-font-family), sans-serif;
-  --md-mermaid-edge-color: var(--mf-accent);
-  --md-mermaid-node-bg-color: var(--mf-mist);
-  --md-mermaid-node-fg-color: var(--mf-ink);
-  --md-mermaid-label-bg-color: var(--md-default-bg-color);
-  --md-mermaid-label-fg-color: var(--mf-ink);
-  --md-mermaid-sequence-actor-bg-color: var(--mf-mist);
-  --md-mermaid-sequence-actor-fg-color: var(--mf-ink);
-  --md-mermaid-sequence-actor-border-color: var(--mf-accent);
-  --md-mermaid-sequence-actor-line-color: var(--md-default-fg-color--lighter);
-  --md-mermaid-sequence-message-fg-color: var(--mf-ink);
-  --md-mermaid-sequence-message-line-color: var(--mf-accent);
-  --md-mermaid-sequence-note-bg-color: var(--mf-mist);
-  --md-mermaid-sequence-note-border-color: var(--mf-accent);
-  --md-mermaid-sequence-note-fg-color: var(--mf-ink);
 }
 
 [data-md-color-scheme="slate"] {
@@ -161,3 +146,18 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .mf-seq-dot { display: none; }
 }
+
+/* Flow diagrams: a chain of nodes, with refusals to the side. */
+.mf-flow rect { fill: var(--mf-mist); stroke: var(--mf-accent); stroke-opacity: 0.45; }
+.mf-flow g path { fill: var(--mf-accent); }
+.mf-flow text { fill: var(--mf-ink); font-weight: 600; }
+.mf-flow .mf-flow-ask rect { stroke-opacity: 1; stroke-width: 2; }
+.mf-flow .mf-flow-refused rect { fill: none; stroke-opacity: 0.8; stroke-dasharray: 4 3; }
+.mf-flow .mf-flow-refused text { font-weight: 400; }
+.mf-flow .mf-flow-done rect { fill: var(--mf-button); stroke: none; }
+.mf-flow .mf-flow-done text { fill: #ffffff; }
+.mf-flow .mf-flow-done g path { fill: #ffffff; }
+.mf-flow .mf-flow-group { fill: none; stroke-opacity: 0.6; stroke-dasharray: 4 4; }
+.mf-flow .mf-flow-word { font-weight: 400; }
+.mf-flow .mf-flow-title { font-weight: 600; fill: var(--mf-accent); }
+.mf-flow .mf-flow-exit { fill: none; stroke: var(--mf-accent); stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; }
