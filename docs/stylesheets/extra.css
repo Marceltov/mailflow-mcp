@@ -1,0 +1,91 @@
+/* Sealing wax and letter paper: Claude writes the letter, the person seals it.
+   Wax red for links, petrol ink for hover and focus. */
+:root > * {
+  --mf-wax: #a8323f;
+  --mf-petrol: #0f6370;
+  --mf-ink: #2a2226;
+  --mf-mist: #f6f0ee;
+
+  --md-primary-fg-color: #ffffff;
+  --md-primary-fg-color--light: #ffffff;
+  --md-primary-fg-color--dark: #ffffff;
+  --md-primary-bg-color: var(--mf-ink);
+  --md-primary-bg-color--light: #6b5a60;
+  --md-accent-fg-color: var(--mf-petrol);
+  --md-typeset-a-color: var(--mf-wax);
+  --md-typeset-color: var(--mf-ink);
+  --md-code-bg-color: var(--mf-mist);
+  --md-footer-bg-color: #2a1a1e;
+  --md-footer-bg-color--dark: #1f1316;
+
+  --md-mermaid-font-family: var(--md-text-font-family), sans-serif;
+  --md-mermaid-edge-color: var(--mf-wax);
+  --md-mermaid-node-bg-color: var(--mf-mist);
+  --md-mermaid-node-fg-color: var(--mf-ink);
+  --md-mermaid-label-bg-color: var(--md-default-bg-color);
+  --md-mermaid-label-fg-color: var(--mf-ink);
+  --md-mermaid-sequence-actor-bg-color: var(--mf-mist);
+  --md-mermaid-sequence-actor-fg-color: var(--mf-ink);
+  --md-mermaid-sequence-actor-border-color: var(--mf-wax);
+  --md-mermaid-sequence-actor-line-color: var(--md-default-fg-color--lighter);
+  --md-mermaid-sequence-message-fg-color: var(--mf-ink);
+  --md-mermaid-sequence-message-line-color: var(--mf-wax);
+  --md-mermaid-sequence-note-bg-color: var(--mf-mist);
+  --md-mermaid-sequence-note-border-color: var(--mf-wax);
+  --md-mermaid-sequence-note-fg-color: var(--mf-ink);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 350;
+  --mf-wax: #f0909a;
+  --mf-petrol: #6fc6d2;
+  --mf-ink: #eee3e5;
+  --mf-mist: hsla(350, 12%, 19%, 1);
+  --md-default-bg-color: hsla(350, 12%, 11%, 1);
+  --md-primary-fg-color: hsla(350, 12%, 11%, 1);
+  --md-primary-fg-color--light: hsla(350, 12%, 11%, 1);
+  --md-primary-fg-color--dark: hsla(350, 12%, 11%, 1);
+  --md-primary-bg-color: var(--mf-ink);
+  --md-typeset-a-color: var(--mf-wax);
+  --md-typeset-color: var(--mf-ink);
+}
+
+.md-header,
+.md-header--shadow {
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+  box-shadow: none;
+}
+.md-search__input,
+.md-search__input:hover {
+  background-color: var(--mf-mist);
+  color: var(--mf-ink);
+}
+.md-search__input::placeholder,
+.md-search__icon {
+  color: var(--md-default-fg-color--light);
+}
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__title { display: none; }
+}
+
+.md-typeset { font-size: 0.82rem; line-height: 1.65; }
+.md-typeset h1 { color: var(--mf-ink); font-weight: 700; letter-spacing: -0.015em; }
+.md-typeset h2 { font-weight: 700; letter-spacing: -0.01em; }
+.md-typeset a:focus-visible,
+.md-nav__link:focus-visible { outline: 2px solid var(--mf-petrol); outline-offset: 2px; }
+
+.md-typeset .mf-hero h1 { font-size: 2.4rem; line-height: 1.1; max-width: 14em; text-wrap: balance; }
+.mf-hero__lead { font-size: 1.05rem; line-height: 1.55; max-width: 34em; }
+.md-typeset .md-button { margin: 0.3rem 0.4rem 0.3rem 0; color: var(--mf-wax); border-color: currentColor; }
+.md-typeset .md-button--primary { background-color: var(--mf-wax); border-color: var(--mf-wax); color: #ffffff; }
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary { color: #2a1014; }
+.md-typeset .md-button:hover,
+.md-typeset .md-button:focus { background-color: var(--mf-petrol); border-color: var(--mf-petrol); color: #ffffff; }
+[data-md-color-scheme="slate"] .md-typeset .md-button:hover,
+[data-md-color-scheme="slate"] .md-typeset .md-button:focus { color: #06262b; }
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .mf-hero h1 { font-size: 1.8rem; }
+}
+
+/* Tool and variable names stay on one line. */
+.md-typeset td:first-child code { white-space: nowrap; word-break: normal; }
