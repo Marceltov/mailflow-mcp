@@ -1,0 +1,87 @@
+site_name: mailflow-mcp
+site_description: An MCP server for MailFlow webmail. Claude reads, organizes and drafts; you send.
+site_url: https://mailflow-mcp.marceltov.de/
+repo_url: https://github.com/Marceltov/mailflow-mcp
+repo_name: Marceltov/mailflow-mcp
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 Marcel Bruckner. Licensed under <a href="https://github.com/Marceltov/mailflow-mcp/blob/main/LICENSE">AGPL-3.0-or-later</a>
+
+nav:
+  - Home: index.md
+  - Start:
+      - Quick start: getting-started.md
+      - Connect a client: connecting.md
+  - Reference:
+      - Tools: tools.md
+      - Configuration: configuration.md
+      - Security: security.md
+      - Troubleshooting: troubleshooting.md
+  - Internals:
+      - How it works: how-it-works.md
+      - Development: development.md
+  - Design decisions:
+      - Hand-written tools over MailFlow's API tokens, read and draft only: adr/0001-hand-written-tools-over-the-token-api.md
+      - Organize tools, and the token's scopes decide what a client may do: adr/0002-organize-tools-and-scopes-decide.md
+      - Runs on Sesamcp: adr/0003-runs-on-sesamcp.md
+      - Sesamcp's app as it is: adr/0004-sesamcps-app-as-it-is.md
+
+theme:
+  name: material
+  logo: assets/icon.svg
+  favicon: assets/icon.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.instant
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - https://unpkg.com/mermaid@11.17.2/dist/mermaid.min.js
+  - javascripts/mermaid.js
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
