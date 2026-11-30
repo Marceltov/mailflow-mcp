@@ -43,6 +43,6 @@ sequenceDiagram
   P->>M: check it and press Send
 ```
 
-Look at the last arrow: sending is yours, in MailFlow. No tool does it.
+The filled steps are yours, and sending is one of them: no tool does it.
 
 mailflow-mcp is a separate project. It is not made or endorsed by MailFlow's authors.

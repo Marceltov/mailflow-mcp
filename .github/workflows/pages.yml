@@ -3,9 +3,9 @@ name: Publish docs
 on:
   push:
     branches: [main]
-    paths: ["docs/**", mkdocs.yml, .github/workflows/pages.yml]
+    paths: ["docs/**", "docs_hooks/**", mkdocs.yml, .github/workflows/pages.yml]
   pull_request:
-    paths: ["docs/**", mkdocs.yml, .github/workflows/pages.yml]
+    paths: ["docs/**", "docs_hooks/**", mkdocs.yml, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

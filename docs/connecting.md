@@ -19,25 +19,20 @@ Create a token in MailFlow (Settings → Security → API tokens) with the [scop
 
 ```mermaid
 sequenceDiagram
+  actor P as You
   participant C as Client
-  participant S as Sesamcp
-  participant M as mailflow-mcp
+  participant S as Sign-in
   participant B as MailFlow
+  P->>C: add the server
   C->>S: connect without a token
   S-->>C: 401, sign in here
-  C->>S: sign-in form with the mfat_ token
+  P->>S: the form, with your mfat_ token
   S->>B: try the token
   B-->>S: valid
-  S-->>C: Sesamcp's own token
-  C->>S: tool call with Sesamcp's token
-  S->>M: the same call with the mfat_ token
-  M->>B: API call with the mfat_ token
-  B-->>M: data, or 401 / 403
-  M-->>S: result
-  S-->>C: result
+  S-->>C: a login token of its own
 ```
 
-Read it top to bottom: the `mfat_…` token is tried once at the sign-in, and after that the client only ever holds Sesamcp's token.
+Follow your token: it goes to the sign-in, which tries it once. The client only ever holds the login token. [What happens on a tool call](how-it-works.md#a-tool-call)
 
 ## Renewing the token
 
