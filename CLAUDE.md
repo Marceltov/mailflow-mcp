@@ -27,6 +27,7 @@ The site is `docs/` with `mkdocs.yml` (Material, published from `main` to mailfl
 
 ## Conventions left out
 
+- The docs site wears MailFlow's look (its colours, Syne, Inter, the gradient line, the glow) instead of a palette of its own and Atkinson, as the maintainer asked; the icon is its own, not MailFlow's logo.
 - No values and roadmap pages yet, as in the sibling servers: what they say is the maintainer's to decide.
 
 - No `src/` layout or build backend (`package = false`): the single-module shape of paperless-ngx-mcp, chosen on purpose.
