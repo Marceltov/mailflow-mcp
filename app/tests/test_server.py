@@ -1,7 +1,11 @@
 """Unit tests against a fake MailFlow (httpx2.MockTransport). Nothing here touches a network."""
 
+import base64
+import hashlib
 import json
+import re
 import ssl
+from urllib.parse import parse_qs, urlsplit
 
 import httpx2 as httpx
 import pytest
@@ -55,12 +59,15 @@ class FakeMailFlow:
         self.calls: list[httpx.Request] = []
         self.status: dict[str, int] = {}
         self.snoozed = False
+        self.web_page = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
         path = request.url.path
         if path in self.status:
             return httpx.Response(self.status[path], json={"error": "This API token does not have the draft scope"})
+        if path == "/api/api-tokens/self":
+            return httpx.Response(200, html="<html>") if self.web_page else httpx.Response(200, json={"scopes": ["read"]})
         if path == "/api/accounts":
             return httpx.Response(200, json=ACCOUNTS)
         if path == f"/api/mail/messages/{MSG}":
@@ -226,6 +233,138 @@ async def test_a_token_mailflow_refuses_says_where_to_get_one(mcp, fake):
     fake.status["/api/accounts"] = 401
     with pytest.raises(ToolError, match="create a new one in MailFlow"):
         await call(mcp, "list_accounts")
+
+
+# ── The built-in sign-in ────────────────────────────────────────────────────
+
+BASE = "https://mcp.example.org"
+
+
+@pytest.fixture
+def signed_app(fake, monkeypatch, tmp_path):
+    monkeypatch.setenv(server.BASE_URL_ENV, BASE)
+    monkeypatch.setenv(server.OAUTH_SECRET_ENV, "s" * 32)
+    monkeypatch.setattr(server, "OAUTH_DIR", tmp_path)
+    return server.build_app(server.build_client(httpx.MockTransport(fake)))
+
+
+def browser(app):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=BASE)
+
+
+VERIFIER = "v" * 64
+CALLBACK = "http://localhost:9999/callback"
+
+
+async def open_form(http):
+    """What a client and then the browser do until the form is there: register, authorize, the login page."""
+    client = (await http.post("/register", json={"client_name": "Test", "redirect_uris": [CALLBACK], "token_endpoint_auth_method": "none"})).json()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
+    params = {
+        "response_type": "code",
+        "client_id": client["client_id"],
+        "redirect_uri": CALLBACK,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "x",
+        "resource": f"{BASE}/mcp",
+    }
+    page = await http.get("/authorize", params=params, follow_redirects=True)
+    return client, page
+
+
+async def submit(http, page, token):
+    hidden = dict(re.findall(r'<input type="?hidden"? name="?([^" ]+)"? value="?([^" >]+)', page.text))
+    return await http.post(str(page.url), data={**hidden, "token": token}, headers={"Origin": BASE})
+
+
+async def sign_in(http, token=TOKEN):
+    client, page = await open_form(http)
+    done = await submit(http, page, token)
+    assert done.status_code in (302, 303), done.text
+    code = parse_qs(urlsplit(done.headers["location"]).query)["code"][0]
+    form = {"grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK, "client_id": client["client_id"], "code_verifier": VERIFIER}
+    return (await http.post("/token", data=form)).json()
+
+
+async def test_sign_in_gives_the_client_its_own_token_and_mailflow_the_mfat_one(fake, signed_app):
+    async with testing.lifespan(signed_app), browser(signed_app) as http:
+        issued = (await sign_in(http))["access_token"]
+        assert TOKEN not in issued
+        assert fake.calls[-1].url.path == "/api/api-tokens/self"
+        assert fake.calls[-1].headers["authorization"] == f"Bearer {TOKEN}"
+        headers = {"Authorization": f"Bearer {issued}", "Accept": "application/json, text/event-stream"}
+        init = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+        }
+        started = await http.post("/mcp", headers=headers, json=init)
+        assert started.status_code == 200, started.text
+        headers["Mcp-Session-Id"] = started.headers["mcp-session-id"]
+        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_accounts", "arguments": {}}}
+        answer = await http.post("/mcp", headers=headers, json=call)
+        assert "Shop" in answer.text
+    assert fake.calls[-1].url.path == "/api/accounts"
+    assert fake.calls[-1].headers["authorization"] == f"Bearer {TOKEN}"
+
+
+@pytest.mark.parametrize(
+    ("status", "says"),
+    [(401, "MailFlow does not accept this token"), (403, "MailFlow does not accept this token"), (429, "try again later"), (500, "try again later")],
+)
+async def test_sign_in_refuses_what_mailflow_refuses(fake, signed_app, status, says):
+    fake.status["/api/api-tokens/self"] = status
+    async with testing.lifespan(signed_app), browser(signed_app) as http:
+        _, page = await open_form(http)
+        answer = await submit(http, page, TOKEN)
+    assert "location" not in answer.headers
+    assert says in answer.text
+
+
+async def test_sign_in_is_not_fooled_by_a_web_page(fake, signed_app):
+    fake.web_page = True
+    async with testing.lifespan(signed_app), browser(signed_app) as http:
+        _, page = await open_form(http)
+        answer = await submit(http, page, TOKEN)
+    assert "location" not in answer.headers
+    assert "MAILFLOW_URL" in answer.text
+
+
+@pytest.mark.parametrize("token", ["mfat_ä", "not a token", "mfat_x y", "eyJhbGciOi.J9.x"])
+async def test_sign_in_sends_nothing_that_is_no_mailflow_token(fake, signed_app, token):
+    async with testing.lifespan(signed_app), browser(signed_app) as http:
+        _, page = await open_form(http)
+        answer = await submit(http, page, token)
+    assert "starts with mfat_" in answer.text
+    assert not fake.calls
+
+
+@pytest.mark.parametrize("header", [{}, {"Authorization": f"Bearer {TOKEN}"}, {"Authorization": TOKEN}, {"Authorization": "Bearer mailflowmcp_stale"}])
+async def test_with_the_sign_in_only_its_own_tokens_get_in(fake, signed_app, header):
+    response = await post(signed_app, header, host="mcp.example.org")
+    assert response.status_code == 401
+    assert "resource_metadata" in response.headers["www-authenticate"]  # the client is told to sign in
+    assert not fake.calls
+
+
+async def test_the_login_survives_a_restart_and_is_stored_encrypted(fake, signed_app, tmp_path):
+    async with testing.lifespan(signed_app), browser(signed_app) as http:
+        issued = (await sign_in(http))["access_token"]
+    stored = b"".join(p.read_bytes() for p in tmp_path.rglob("*") if p.is_file())
+    assert stored
+    assert TOKEN.encode() not in stored
+    again = server.build_app(server.build_client(httpx.MockTransport(fake)))
+    assert (await post(again, {"Authorization": f"Bearer {issued}"}, host="mcp.example.org")).status_code == 200
+
+
+@pytest.mark.parametrize("env", [{"MCP_BASE_URL": BASE}, {"MCP_OAUTH_SECRET": "s"}, {"MCP_BASE_URL": "http://mcp.example.org", "MCP_OAUTH_SECRET": "s"}])
+def test_half_a_sign_in_does_not_start(monkeypatch, env):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(RuntimeError, match="MCP_"):
+        server.build_app()
 
 
 # ── TLS (conventions: HTTPS clients) ────────────────────────────────────────

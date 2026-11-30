@@ -1,43 +1,19 @@
 # Quick start
 
-You need a running MailFlow 4.3 or later (personal API tokens), Docker Compose, and a reverse proxy with HTTPS. Two containers join MailFlow's network: mailflow-mcp, and a sign-in in front of it.
+You need a running MailFlow 4.3 or later (personal API tokens), Docker Compose, and a reverse proxy with HTTPS. mailflow-mcp is one container next to MailFlow.
 
 ```mermaid
 flowchart TD
   C[MCP client] -->|HTTPS| R[Reverse proxy]
-  subgraph N["MailFlow's Docker network"]
-    S[Sign-in] -->|MCP calls| M[mailflow-mcp]
-    M -->|API calls| B[MailFlow backend]
-    S -->|tries the token| B
+  subgraph N["Docker network"]
+    M[mailflow-mcp] -->|API calls| B[MailFlow backend]
   end
-  R -->|port 8081| S
+  R -->|port 8082| M
 ```
 
-Only the sign-in is reachable from outside; mailflow-mcp publishes no port.
+## 1. Add the container
 
-## 1. The sign-in's configuration
-
-Save as `sign-in.yaml`:
-
-```yaml
-service_name: MailFlow
-upstream: http://mailflow-mcp:8082/mcp
-fields:
-  - {name: token, label: API token, type: password, required: true}
-login:
-  verify:
-    request:
-      url: http://mailflow-backend:3000/api/api-tokens/self
-      headers: {Authorization: "Bearer {token}"}
-upstream_headers: {Authorization: "Bearer {token}"}
-health: http://mailflow-mcp:8082/health
-```
-
-!!! warning "Keep `login.verify`, and leave `static_tokens` out"
-
-    mailflow-mcp answers `initialize` to anyone, so `login.upstream` would let any text in. With `static_tokens`, a token the sign-in did not issue would be passed on to MailFlow: the client looks connected, every call fails, and it never asks for a sign-in.
-
-## 2. The containers
+In the compose file that runs MailFlow:
 
 ```yaml
 services:
@@ -47,31 +23,30 @@ services:
     environment:
       MAILFLOW_URL: http://mailflow-backend:3000
       MAILFLOW_PUBLIC_URL: https://mail.example.org
-
-  mailflow-mcp-login:
-    image: ghcr.io/marceltov/sesamcp:latest
-    restart: unless-stopped
-    environment:
       MCP_BASE_URL: https://mailflow-mcp.example.org
-      MCP_OAUTH_SECRET: ${MCP_OAUTH_SECRET}   # openssl rand -hex 32
-      # MCP_PROXY_HOPS: "2"   # reverse proxies in front, when more than one
+      MCP_OAUTH_SECRET: ${MCP_OAUTH_SECRET}
     volumes:
-      - ./sign-in.yaml:/config/sesamcp.yaml:ro
-      - mcp-login:/data
+      - mailflow-mcp:/data
     ports:
-      - "8081:8081"
+      - "8082:8082"
 
 volumes:
-  mcp-login:
+  mailflow-mcp:
 ```
 
-Put both on the network MailFlow's backend is on, and point your reverse proxy for `mailflow-mcp.example.org` at port 8081. The environment variables are in [Configuration](configuration.md).
+Set the three addresses: MailFlow's backend service, where you open MailFlow, and where clients reach this server. The secret encrypts the stored logins; put it in the `.env` file beside the compose file:
 
-## 3. Check it
+```bash
+echo "MCP_OAUTH_SECRET=$(openssl rand -hex 32)" >> .env
+```
+
+If MailFlow's services name a network, give this one the same. Then start it with `docker compose up -d mailflow-mcp`, and point your reverse proxy for `mailflow-mcp.example.org` at port 8082. Every variable is in [Configuration](configuration.md).
+
+## 2. Check it
 
 ```bash
 curl https://mailflow-mcp.example.org/health
 curl -i -X POST https://mailflow-mcp.example.org/mcp
 ```
 
-The first answers that the service and its upstream are fine, the second 401. Then [connect a client](connecting.md).
+The first answers `ok`, the second 401: nobody gets in without signing in. Then [connect a client](connecting.md).
