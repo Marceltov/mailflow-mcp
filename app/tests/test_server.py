@@ -6,9 +6,8 @@ import ssl
 import httpx2 as httpx
 import pytest
 import truststore
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from starlette.testclient import TestClient
+from sesamcp import testing
 
 import server
 
@@ -21,12 +20,12 @@ MSG = "44444444-4444-4444-8444-444444444444"
 ACCOUNTS = [
     {
         "id": ACCOUNT,
-        "name": "3D Bruckner",
-        "email_address": "info@3dbruckner.de",
+        "name": "Shop",
+        "email_address": "info@shop.example",
         "signature_enabled": False,
         "auto_cc_addresses": [],
-        "auto_bcc_addresses": ["archive@3dbruckner.de"],
-        "aliases": [{"id": ALIAS, "name": "Sales", "email": "sales@3dbruckner.de", "reply_to": None}],
+        "auto_bcc_addresses": ["archive@shop.example"],
+        "aliases": [{"id": ALIAS, "name": "Sales", "email": "sales@shop.example", "reply_to": None}],
     },
     {"id": OTHER_ACCOUNT, "name": "Private", "email_address": "me@example.com", "signature_enabled": True, "aliases": []},
 ]
@@ -36,13 +35,13 @@ ORIGINAL = {
     "uid": 7,
     "account_id": ACCOUNT,
     "folder": "INBOX",
-    "message_id": "<reply2@t-online.de>",
-    "in_reply_to": "<offer@3dbruckner.de>",
-    "thread_references": "<offer@3dbruckner.de>",
-    "subject": "AW: Ihr Angebot 3D-2026-0010 von 3D Bruckner",
-    "from_name": "Manfred Kandziora",
-    "from_email": "mkwigg@t-online.de",
-    "to_addresses": [{"name": "", "email": "sales@3dbruckner.de"}],
+    "message_id": "<reply2@example.org>",
+    "in_reply_to": "<offer@shop.example>",
+    "thread_references": "<offer@shop.example>",
+    "subject": "AW: Ihr Angebot A-0010 von Shop",
+    "from_name": "Erika Mustermann",
+    "from_email": "erika@example.org",
+    "to_addresses": [{"name": "", "email": "sales@shop.example"}],
     "reply_to": [],
     "delivery_addresses": [],
     "date": "2026-11-27T09:15:00.000Z",
@@ -62,8 +61,6 @@ class FakeMailFlow:
         path = request.url.path
         if path in self.status:
             return httpx.Response(self.status[path], json={"error": "This API token does not have the draft scope"})
-        if path == "/api/api-tokens/self":
-            return httpx.Response(200, json={"name": "claude", "scopes": ["read"]})
         if path == "/api/accounts":
             return httpx.Response(200, json=ACCOUNTS)
         if path == f"/api/mail/messages/{MSG}":
@@ -75,7 +72,7 @@ class FakeMailFlow:
         if path == "/api/mail/messages":
             return httpx.Response(200, json={"messages": [ORIGINAL], "total": 1})
         if path == "/api/mail/resolve-message":
-            return httpx.Response(200, json={**ORIGINAL, "thread_id": "<offer@3dbruckner.de>"})
+            return httpx.Response(200, json={**ORIGINAL, "thread_id": "<offer@shop.example>"})
         if path == "/api/mail/thread":
             return httpx.Response(200, json={"messages": [ORIGINAL]})
         if path == "/api/search":
@@ -97,7 +94,7 @@ class FakeMailFlow:
         if path.endswith("/unsnooze"):
             return httpx.Response(200, json={"ok": True, "restored": 2})
         if path == "/api/mail/draft":
-            return httpx.Response(200, json={"uid": 99, "folder": "Entwürfe", "messageId": "<new@3dbruckner.de>"})
+            return httpx.Response(200, json={"uid": 99, "folder": "Entwürfe", "messageId": "<new@shop.example>"})
         return httpx.Response(404, json={"error": "not faked"})
 
     def posted(self) -> dict:
@@ -116,13 +113,9 @@ def fake(monkeypatch):
 
 @pytest.fixture
 async def mcp(fake):
-    client = httpx.AsyncClient(base_url="http://mailflow", auth=server.MailFlowTokenAuth(), transport=server.GuardedTransport(httpx.MockTransport(fake)))
-    reset = server._incoming_token.set(TOKEN)
-    try:
-        async with Client(server.build_server(client)) as c:
-            yield c
-    finally:
-        server._incoming_token.reset(reset)
+    """A client of the app production serves, signed in with a MailFlow token."""
+    async with testing.client(server.build_app(server.build_client(httpx.MockTransport(fake))), f"Bearer {TOKEN}") as c:
+        yield c
 
 
 async def call(mcp, name, **args):
@@ -191,61 +184,48 @@ async def test_guarded_transport_raises_before_the_network(fake):
 
 @pytest.fixture
 def app(fake):
-    client = httpx.AsyncClient(base_url="http://mailflow", auth=server.MailFlowTokenAuth(), transport=server.GuardedTransport(httpx.MockTransport(fake)))
-    return server.build_app(server.build_server(client), client)
+    return server.build_app(server.build_client(httpx.MockTransport(fake)))
 
 
-def test_health_is_open(app):
-    with TestClient(app) as tc:
-        assert tc.get("/health").text == "ok"
+async def post(app, headers, host="localhost", path="/mcp", method="POST"):
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+    }
+    async with testing.lifespan(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as http:
+        return await http.request(method, path, headers={"Accept": "application/json, text/event-stream", "Host": host, **headers}, json=init)
 
 
-@pytest.mark.parametrize("header", [None, "Bearer", "Bearer secret", "Basic dXNlcjpwYXNz", "Bearer mfat_short", f"Token {TOKEN}"])
-def test_mcp_endpoint_needs_a_mailflow_token(app, header):
-    with TestClient(app) as tc:
-        response = tc.post("/mcp", headers={"Authorization": header} if header else {}, json={})
+async def test_health_is_open(app):
+    assert (await post(app, {}, path="/health", method="GET")).text == "ok"
+
+
+async def test_mcp_endpoint_needs_a_token(app):
+    response = await post(app, {})
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
 
 
-@pytest.mark.parametrize("header", [f"Bearer {TOKEN}", TOKEN, f"bearer  {TOKEN}"])
-def test_valid_token_passes_the_gate(app, fake, header):
-    with TestClient(app) as tc:
-        response = tc.post("/mcp", headers={"Authorization": header, "Accept": "application/json, text/event-stream"}, json=INIT)
+async def test_initialize_answers_with_a_whole_body(app):
+    # a status alone passes even when the stream is cut off (v0.2.2)
+    response = await post(app, {"Authorization": f"Bearer {TOKEN}"})
     assert response.status_code == 200
-    assert [c.url.path for c in fake.calls] == ["/api/api-tokens/self"]
+    assert '"serverInfo"' in response.text
 
 
-INIT = {
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize",
-    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
-}
-
-
-def test_initialize_refuses_a_token_mailflow_does_not_know(app, fake):
-    fake.status["/api/api-tokens/self"] = 401
-    with TestClient(app) as tc:
-        response = tc.post("/mcp", headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/json, text/event-stream"}, json=INIT)
-    assert response.status_code == 401
-    assert "invalid or expired" in response.json()["error"]
+@pytest.mark.parametrize("header", [f"Bearer {TOKEN}", TOKEN, f"bearer  {TOKEN}"])
+async def test_the_token_goes_to_mailflow_as_bearer(fake, app, header):
+    async with testing.client(app, header) as c:
+        await call(c, "list_accounts")
     assert fake.calls[0].headers["authorization"] == f"Bearer {TOKEN}"
 
 
-def test_only_initialize_asks_mailflow(app, fake):
-    with TestClient(app) as tc:
-        tc.post(
-            "/mcp",
-            headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/json, text/event-stream"},
-            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
-        )
-    assert [c.url.path for c in fake.calls] == []
-
-
-async def test_token_is_forwarded_as_bearer(mcp, fake):
-    await call(mcp, "list_accounts")
-    assert fake.calls[0].headers["authorization"] == f"Bearer {TOKEN}"
+async def test_a_token_mailflow_refuses_says_where_to_get_one(mcp, fake):
+    fake.status["/api/accounts"] = 401
+    with pytest.raises(ToolError, match="create a new one in MailFlow"):
+        await call(mcp, "list_accounts")
 
 
 # ── TLS (conventions: HTTPS clients) ────────────────────────────────────────
@@ -280,7 +260,7 @@ async def test_get_message_converts_html_and_drops_attachment_content(mcp):
     data = await call(mcp, "get_message", message_id=MSG)
     assert data["body"] == "Hallo,\n\ngeht das?"
     assert data["attachments"] == [{"filename": "a.pdf", "size": 12}]
-    assert data["url"] == "https://mail.example.org/?m=%3Creply2%40t-online.de%3E"
+    assert data["url"] == "https://mail.example.org/?m=%3Creply2%40example.org%3E"
     assert "guidance" not in data  # nothing to say
 
 
@@ -292,9 +272,9 @@ async def test_get_message_cuts_long_bodies(mcp):
 
 async def test_get_thread_resolves_the_thread_key(mcp, fake):
     data = await call(mcp, "get_thread", message_id=MSG)
-    assert data["thread_id"] == "<offer@3dbruckner.de>"
-    assert fake.calls[-1].url.params["id"] == "<offer@3dbruckner.de>"
-    assert data["url"].endswith("?m=%3Creply2%40t-online.de%3E")
+    assert data["thread_id"] == "<offer@shop.example>"
+    assert fake.calls[-1].url.params["id"] == "<offer@shop.example>"
+    assert data["url"].endswith("?m=%3Creply2%40example.org%3E")
 
 
 def test_message_url_falls_back_to_the_row_id(monkeypatch):
@@ -321,8 +301,8 @@ async def test_stale_counts_are_flagged(mcp, monkeypatch):
 
 
 async def test_search_passes_the_query(mcp, fake):
-    await call(mcp, "search_messages", query='from:"Manfred Kandziora" after:2026-11-01')
-    assert fake.calls[0].url.params["q"] == 'from:"Manfred Kandziora" after:2026-11-01'
+    await call(mcp, "search_messages", query='from:"Erika Mustermann" after:2026-11-01')
+    assert fake.calls[0].url.params["q"] == 'from:"Erika Mustermann" after:2026-11-01'
 
 
 async def test_unread_counts(mcp):
@@ -340,23 +320,23 @@ async def test_mailflow_errors_become_tool_errors(mcp, fake):
 
 
 async def test_reply_draft_threads_into_the_conversation(mcp, fake):
-    data = await call(mcp, "create_draft", reply_to_message_id=MSG, body="Guten Tag Herr Kandziora,\n\nleider nicht.")
+    data = await call(mcp, "create_draft", reply_to_message_id=MSG, body="Guten Tag Frau Mustermann,\n\nleider nicht.")
     sent = fake.posted()
     assert sent["accountId"] == ACCOUNT
-    assert sent["to"] == ["Manfred Kandziora <mkwigg@t-online.de>"]
-    assert sent["subject"] == "AW: Ihr Angebot 3D-2026-0010 von 3D Bruckner"
-    assert sent["inReplyTo"] == "<reply2@t-online.de>"
-    assert sent["references"] == "<offer@3dbruckner.de> <reply2@t-online.de>"
+    assert sent["to"] == ["Erika Mustermann <erika@example.org>"]
+    assert sent["subject"] == "AW: Ihr Angebot A-0010 von Shop"
+    assert sent["inReplyTo"] == "<reply2@example.org>"
+    assert sent["references"] == "<offer@shop.example> <reply2@example.org>"
     assert sent["aliasId"] == ALIAS  # addressed to sales@
-    assert sent["bcc"] == ["archive@3dbruckner.de"]  # the account's automatic Bcc
+    assert sent["bcc"] == ["archive@shop.example"]  # the account's automatic Bcc
     assert sent["editedSignature"] == ""  # signature off on this account
     assert sent["bodyIsHtml"] is False
-    assert "> Hallo," in sent["quotedBody"] and "Manfred Kandziora <mkwigg@t-online.de> wrote:" in sent["quotedBody"]
+    assert "> Hallo," in sent["quotedBody"] and "Erika Mustermann <erika@example.org> wrote:" in sent["quotedBody"]
     assert not {"existingUid", "existingFolder", "attachments", "fromScheduled", "quotedBodyHtml"} & sent.keys()
-    assert data["saved"] is True and data["folder"] == "Entwürfe" and data["draft"]["from"] == "sales@3dbruckner.de"
-    assert data["url"] == "https://mail.example.org/?m=%3Cnew%403dbruckner.de%3E"
-    assert data["original_url"] == "https://mail.example.org/?m=%3Creply2%40t-online.de%3E"
-    assert any("archive@3dbruckner.de" in g for g in data["guidance"]) and any("not sent" in g for g in data["guidance"])
+    assert data["saved"] is True and data["folder"] == "Entwürfe" and data["draft"]["from"] == "sales@shop.example"
+    assert data["url"] == "https://mail.example.org/?m=%3Cnew%40shop.example%3E"
+    assert data["original_url"] == "https://mail.example.org/?m=%3Creply2%40example.org%3E"
+    assert any("archive@shop.example" in g for g in data["guidance"]) and any("not sent" in g for g in data["guidance"])
     assert "next" not in data
 
 
@@ -369,11 +349,11 @@ async def test_preview_only_saves_nothing(mcp, fake):
 
 
 async def test_reply_uses_reply_to_and_adds_re(mcp, fake, monkeypatch):
-    monkeypatch.setitem(ORIGINAL, "reply_to", [{"name": "Kandziora, Manfred", "email": "office@example.de"}])
+    monkeypatch.setitem(ORIGINAL, "reply_to", [{"name": "Mustermann, Erika", "email": "office@example.de"}])
     monkeypatch.setitem(ORIGINAL, "subject", "Ihr Angebot")
     await call(mcp, "create_draft", reply_to_message_id=MSG, body="x", quote_original=False)
     sent = fake.posted()
-    assert sent["to"] == ['"Kandziora, Manfred" <office@example.de>']
+    assert sent["to"] == ['"Mustermann, Erika" <office@example.de>']
     assert sent["subject"] == "Re: Ihr Angebot"
     assert "quotedBody" not in sent
 
@@ -473,3 +453,16 @@ async def test_server_info_names_mailflows_icons(mcp):
         "https://mail.example.org/icon-192.png",
         "https://mail.example.org/icon-512.png",
     ]
+
+
+async def test_allowed_hosts_refuse_another_host(fake, monkeypatch):
+    # MCP_ALLOWED_HOSTS guards the MCP endpoint; /health stays open for the container healthcheck
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "mcp.example")
+    token = {"Authorization": f"Bearer {TOKEN}"}
+
+    def app():  # an app runs its lifespan once
+        return server.build_app(server.build_client(httpx.MockTransport(fake)))
+
+    assert (await post(app(), token, host="mcp.example")).status_code == 200
+    assert (await post(app(), token, host="evil.example.com")).status_code >= 400
+    assert (await post(app(), {}, host="evil.example.com", path="/health", method="GET")).text == "ok"

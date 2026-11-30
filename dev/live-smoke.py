@@ -13,11 +13,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
-from fastmcp import Client
+from sesamcp import testing
 
 import server
 
-READ_TOOLS = {"list_accounts", "list_folders", "list_messages", "get_message", "get_thread", "search_messages", "search_contacts", "unread_counts"}
+READ_TOOLS = {
+    "list_accounts",
+    "list_folders",
+    "list_messages",
+    "get_message",
+    "get_thread",
+    "search_messages",
+    "search_contacts",
+    "unread_counts",
+    "category_counts",
+}
 
 
 def shape(value) -> str:
@@ -30,16 +40,12 @@ def shape(value) -> str:
 
 async def main() -> int:
     token = os.environ.get("MAILFLOW_TOKEN", "").strip()
-    if not server.TOKEN_RE.match(token) or not os.environ.get(server.MAILFLOW_URL_ENV):
+    if not token or not os.environ.get(server.MAILFLOW_URL_ENV):
         print("Set MAILFLOW_URL and MAILFLOW_TOKEN (mfat_…).", file=sys.stderr)
         return 2
-    server._incoming_token.set(token)
-    client = server.build_client()
-    me = (await client.get("/api/api-tokens/self")).json()
-    print(f"token: scopes={me.get('scopes')} expires={me.get('expires_at') or me.get('expiresAt')}")
     failures = 0
-    async with Client(server.build_server(client)) as mcp:
-        assert {t.name for t in await mcp.list_tools()} == READ_TOOLS | {"create_draft"}
+    async with testing.client(server.build_app(), f"Bearer {token}") as mcp:
+        assert {t.name for t in await mcp.list_tools()} >= READ_TOOLS
 
         async def run(name, **args):
             nonlocal failures
@@ -66,6 +72,7 @@ async def main() -> int:
         await run("search_messages", query="after:2026-01-01", limit=3)
         await run("search_contacts", query="info")
         await run("unread_counts")
+        await run("category_counts")
     print("all read tools answered" if not failures else f"{failures} tool(s) failed")
     return 1 if failures else 0
 

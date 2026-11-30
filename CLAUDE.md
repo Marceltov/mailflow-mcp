@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The server holds no secret: it forwards the client's `mfat_…` token to MailFlow as `Authorization: Bearer <token>`.
+MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The token gate, the token on every call, the Host allowlist, `/health` and the HTTP app come from [Sesamcp](https://github.com/Marceltov/sesamcp) (ADR 0004), unchanged: no gate or middleware of its own. The server holds no secret: it forwards the client's `mfat_…` token to MailFlow as `Authorization: Bearer <token>`.
 
 ## Commands
 
@@ -8,7 +8,7 @@ MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its pers
 cd app && uv run pytest -q                                   # unit tests, fake MailFlow, no network
 cd app && uv run ruff format --config ../ruff.toml . ../dev && uv run ruff check --config ../ruff.toml . ../dev
 cd app && MAILFLOW_URL=https://mail.example.org MAILFLOW_TOKEN=… uv run python ../dev/live-smoke.py   # read-only, after a MailFlow update
-cd app && MAILFLOW_URL=… uv run python server.py              # serve on :8082/mcp, /health open
+cd app && MAILFLOW_URL=… uv run python server.py              # serve on :8081/mcp, /health open
 docker build -t mailflow-mcp:local .                          # the image CI publishes as ghcr.io/marceltov/mailflow-mcp
 dev/check-allowlist.sh [--update]                             # MailFlow's token allowlist changed upstream? (daily in CI)
 ```
