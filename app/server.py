@@ -4,18 +4,19 @@ It reads mail and saves drafts. It never sends: MailFlow's token API has no rout
 this server only calls the routes listed in ALLOWED_CALLS. The server holds no secret: each client
 sends its own MailFlow API token (`mfat_…`), which is forwarded to MailFlow as
 `Authorization: Bearer <token>` (MailFlow's backend/src/middleware/apiTokenAuth.js).
+
+Runs on Sesamcp (https://github.com/Marceltov/sesamcp): the token gate, the token on every call, the
+Host allowlist, /health and the HTTP app come from there. The tools are hand-written: MailFlow has no
+OpenAPI spec.
 """
 
 from __future__ import annotations
 
 import contextlib
 import html
-import json
 import os
 import re
 import ssl
-import sys
-from contextvars import ContextVar
 from datetime import datetime
 from html.parser import HTMLParser
 from typing import Annotated, Any, Literal
@@ -23,13 +24,12 @@ from urllib.parse import quote
 
 import httpx2 as httpx
 import truststore
-import uvicorn
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
-from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from sesamcp import server as frame
+from sesamcp.tools.auth import GrantAuth
 
 # ── Configuration (environment only) ─────────────────────────────────────────
 
@@ -37,23 +37,11 @@ MAILFLOW_URL_ENV = "MAILFLOW_URL"  # MailFlow's backend, e.g. http://mailflow-ba
 PUBLIC_URL_ENV = "MAILFLOW_PUBLIC_URL"  # where the user opens MailFlow, for links; default MAILFLOW_URL
 VERIFY_TLS_ENV = "MAILFLOW_VERIFY_TLS"  # "false" turns certificate checks off (never the default)
 TIMEOUT_ENV = "MAILFLOW_TIMEOUT"  # seconds per MailFlow call
-MCP_HOST_ENV = "MCP_HOST"
-MCP_PORT_ENV = "MCP_PORT"
-MCP_PATH_ENV = "MCP_PATH"
 
 DEFAULT_MAILFLOW_URL = "http://mailflow-backend:3000"
 DEFAULT_TIMEOUT = 60.0
-DEFAULT_HOST = "0.0.0.0"
-DEFAULT_PORT = 8082
-DEFAULT_PATH = "/mcp"
-HEALTH_PATH = "/health"
-
 # A body longer than this is cut, so one newsletter can't fill the client's context.
 DEFAULT_BODY_CHARS = 20_000
-
-# MailFlow's token format (services/apiTokens.js). Anything else is refused here, so a client
-# can never get some other secret forwarded to MailFlow.
-TOKEN_RE = re.compile(r"^mfat_[A-Za-z0-9_-]{43}$")
 
 # Every MailFlow call this server may make: (method, path pattern). A subset of MailFlow's
 # apiTokenAllowlist.js. The transport refuses anything else before it leaves the process, so a
@@ -116,25 +104,10 @@ def verify_tls() -> ssl.SSLContext | bool:
 
 # ── Auth: forward the client's token ────────────────────────────────────────
 
-# The client's MailFlow token for the request being served, set by TokenCaptureMiddleware.
-_incoming_token: ContextVar[str | None] = ContextVar("incoming_token", default=None)
 
-
-def bare_token(authorization: str) -> str:
-    """The token from an Authorization value sent raw or as `Bearer <token>`."""
-    scheme, _, rest = authorization.strip().partition(" ")
-    return rest.strip() if scheme.lower() == "bearer" else authorization.strip()
-
-
-class MailFlowTokenAuth(httpx.Auth):
-    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…`."""
-
-    def auth_flow(self, request):
-        token = _incoming_token.get()
-        if not token:
-            raise RuntimeError("No MailFlow API token for this request.")
-        request.headers["Authorization"] = f"Bearer {token}"
-        yield request
+def mailflow_auth() -> GrantAuth:
+    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (Sesamcp's GrantAuth)."""
+    return GrantAuth(lambda grant: {"Authorization": f"Bearer {grant['token']}"}, static_variable="token")
 
 
 class GuardedTransport(httpx.AsyncBaseTransport):
@@ -152,105 +125,16 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         await self.inner.aclose()
 
 
-class TokenCaptureMiddleware:
-    """Pure ASGI (so the streamable-HTTP response isn't buffered): require a MailFlow token on
-    every request except /health and keep it for the outgoing calls. On `initialize` MailFlow is
-    asked whether the token is real (`check`), so a sign-in form that tries one initialize turns a
-    made-up or revoked token away; after that, validity and scopes are MailFlow's on each call."""
-
-    def __init__(self, app, check=None) -> None:
-        self.app = app
-        self.check = check
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path") == HEALTH_PATH:
-            await self.app(scope, receive, send)
-            return
-        headers = dict(scope.get("headers") or [])
-        token = bare_token(headers.get(b"authorization", b"").decode("latin-1"))
-        if not TOKEN_RE.match(token):
-            error = b'{"error":"send your MailFlow API token (mfat_...) as Authorization: Bearer <token>"}'
-            headers = [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]
-            await send({"type": "http.response.start", "status": 401, "headers": headers})
-            await send({"type": "http.response.body", "body": error})
-            return
-        reset = _incoming_token.set(token)
-        try:
-            if self.check and scope.get("method") == "POST":
-                body = await _read_body(receive)
-                receive = _replay(body)
-                if _is_initialize(body) and (refused := await self.check()):
-                    await _send_json(send, 401, {"error": refused}, [(b"www-authenticate", b"Bearer")])
-                    return
-            await self.app(scope, receive, send)
-        finally:
-            _incoming_token.reset(reset)
-
-
-async def _read_body(receive) -> bytes:
-    body = b""
-    while True:
-        message = await receive()
-        if message["type"] != "http.request":
-            return body
-        body += message.get("body", b"")
-        if not message.get("more_body"):
-            return body
-
-
-def _replay(body: bytes):
-    sent = False
-
-    async def receive():
-        nonlocal sent
-        if sent:
-            return {"type": "http.disconnect"}
-        sent = True
-        return {"type": "http.request", "body": body, "more_body": False}
-
-    return receive
-
-
-def _is_initialize(body: bytes) -> bool:
-    try:
-        message = json.loads(body)
-    except ValueError:
-        return False
-    messages = message if isinstance(message, list) else [message]
-    return any(isinstance(m, dict) and m.get("method") == "initialize" for m in messages)
-
-
-async def _send_json(send, status: int, body: dict, extra_headers=()) -> None:
-    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"application/json"), *extra_headers]})
-    await send({"type": "http.response.body", "body": json.dumps(body).encode()})
-
-
-def token_check(client: httpx.AsyncClient):
-    """Ask MailFlow about the request's token (`/api/api-tokens/self`, no scope needed): None when
-    it is real, else why not."""
-
-    async def check() -> str | None:
-        try:
-            response = await client.get("/api/api-tokens/self")
-        except httpx.RequestError as err:
-            return f"Could not reach MailFlow at {mailflow_url()} to check the token: {err}"
-        if response.status_code >= 400:
-            return _error_text(response)
-        return None
-
-    return check
-
-
 # ── MailFlow calls ──────────────────────────────────────────────────────────
 
 
-def build_client() -> httpx.AsyncClient:
+def build_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
     verify = verify_tls()
     timeout = float(os.environ.get(TIMEOUT_ENV, DEFAULT_TIMEOUT))
     return httpx.AsyncClient(
         base_url=mailflow_url(),
-        auth=MailFlowTokenAuth(),
-        transport=GuardedTransport(httpx.AsyncHTTPTransport(verify=verify)),
+        auth=mailflow_auth(),
+        transport=GuardedTransport(transport or httpx.AsyncHTTPTransport(verify=verify)),
         verify=verify,
         timeout=timeout,
         headers={"Accept": "application/json"},
@@ -842,12 +726,6 @@ the user the text before saving; preview_only=true returns the exact draft witho
         return out
 
 
-def register_health(mcp: FastMCP) -> None:
-    @mcp.custom_route(HEALTH_PATH, methods=["GET"])
-    async def health(_request: Request):
-        return PlainTextResponse("ok")
-
-
 def icons() -> list[Icon]:
     """MailFlow's own icons, served by the MailFlow this server fronts: a client shows the
     connector with MailFlow's logo."""
@@ -862,27 +740,17 @@ def icons() -> list[Icon]:
 def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
     mcp = FastMCP(name="MailFlow", instructions=INSTRUCTIONS, icons=icons())
     register_tools(mcp, MailFlow(client or build_client()))
-    register_health(mcp)
+    frame.register_routes(mcp)
     return mcp
 
 
-def build_app(mcp: FastMCP, client: httpx.AsyncClient | None = None):
-    """The ASGI app: FastMCP's streamable HTTP behind the token gate; with `client`, initialize
-    checks the token with MailFlow."""
-    path = os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)
-    # FastMCP's DNS-rebinding protection 421s any Host but localhost. It guards servers without a
-    # login; here every request needs a MailFlow token, so it is off (issue #3).
-    inner = mcp.http_app(path=path, host_origin_protection=False)
-    return TokenCaptureMiddleware(inner, token_check(client) if client else None)
+def build_app(client: httpx.AsyncClient | None = None):
+    """The app production serves: Sesamcp's, in token mode. MailFlow judges the token."""
+    return frame.app_from_env(build_server(client), "token")
 
 
 def main() -> None:
-    host = os.environ.get(MCP_HOST_ENV, DEFAULT_HOST)
-    port = int(os.environ.get(MCP_PORT_ENV, DEFAULT_PORT))
-    client = build_client()
-    app = build_app(build_server(client), client)
-    print(f"Serving MailFlow MCP on http://{host}:{port}{os.environ.get(MCP_PATH_ENV, DEFAULT_PATH)} for {mailflow_url()}", file=sys.stderr)
-    uvicorn.run(app, host=host, port=port)
+    frame.run(build_app())
 
 
 if __name__ == "__main__":
