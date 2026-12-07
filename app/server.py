@@ -9,7 +9,7 @@ Two ways in (ADR 0005). With MCP_BASE_URL and MCP_OAUTH_SECRET, the built-in sig
 token once, it is stored encrypted, and the client gets a login token of this server's. Without them,
 the client sends the MailFlow token itself, or a sign-in in front does.
 
-Runs on Sesamcp (https://github.com/Marceltov/sesamcp): the sign-in, the token gate, the token on every
+Runs on SesaMCP (https://github.com/Marceltov/sesamcp): the sign-in, the token gate, the token on every
 call, the Host allowlist, /health and the HTTP app come from there. The tools are hand-written: MailFlow has no
 OpenAPI spec.
 """
@@ -118,7 +118,7 @@ def verify_tls() -> ssl.SSLContext | bool:
 
 
 def mailflow_auth() -> GrantAuth:
-    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (Sesamcp's GrantAuth)."""
+    """Send the client's own token to MailFlow as `Authorization: Bearer mfat_…` (SesaMCP's GrantAuth)."""
     return GrantAuth(lambda grant: {"Authorization": f"Bearer {grant['token']}"}, static_variable="token")
 
 
@@ -826,7 +826,7 @@ def build_server(client: httpx.AsyncClient | None = None) -> FastMCP:
 
 
 def build_app(client: httpx.AsyncClient | None = None):
-    """The app production serves: Sesamcp's, with the sign-in or in token mode."""
+    """The app production serves: SesaMCP's, with the sign-in or in token mode."""
     mcp = build_server(client)
     return frame.app_from_env(mcp, "oauth" if mcp.auth else "token")
 

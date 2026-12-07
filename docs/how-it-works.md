@@ -1,6 +1,6 @@
 # How it works
 
-mailflow-mcp is one Python module with hand-written tools: MailFlow has no OpenAPI spec to generate them from. The sign-in and the HTTP app come from a library, [Sesamcp](https://sesamcp.marceltov.de/).
+mailflow-mcp is one Python module with hand-written tools: MailFlow has no OpenAPI spec to generate them from. The sign-in and the HTTP app come from a library, [SesaMCP](https://sesamcp.marceltov.de/).
 
 ```mermaid
 flowchart TD

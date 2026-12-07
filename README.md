@@ -22,4 +22,4 @@ claude mcp add mailflow --scope user --transport http https://mailflow-mcp.examp
 
 then `/mcp` to sign in with a MailFlow API token.
 
-Not made or endorsed by MailFlow's authors; the icon is MailFlow's. License: AGPL-3.0-or-later. Runs on [Sesamcp](https://github.com/Marceltov/sesamcp).
+Not made or endorsed by MailFlow's authors; the icon is MailFlow's. License: AGPL-3.0-or-later. Runs on [SesaMCP](https://github.com/Marceltov/sesamcp).

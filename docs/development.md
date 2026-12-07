@@ -29,6 +29,6 @@ uvx --with mkdocs-material==9.7.7 --with 'mkdocs<2' mkdocs serve
 
     - [Hand-written tools over MailFlow's API tokens, read and draft only](adr/0001-hand-written-tools-over-the-token-api.md)
     - [Organize tools, and the token's scopes decide what a client may do](adr/0002-organize-tools-and-scopes-decide.md)
-    - [Runs on Sesamcp](adr/0003-runs-on-sesamcp.md)
-    - [Sesamcp's app as it is](adr/0004-sesamcps-app-as-it-is.md)
+    - [Runs on SesaMCP](adr/0003-runs-on-sesamcp.md)
+    - [SesaMCP's app as it is](adr/0004-sesamcps-app-as-it-is.md)
     - [The sign-in is built in](adr/0005-sign-in-built-in.md)
