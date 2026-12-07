@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The sign-in, the token gate, the token on every call, the Host allowlist, `/health` and the HTTP app come from [Sesamcp](https://github.com/Marceltov/sesamcp) (ADR 0004, 0005), unchanged: no gate or middleware of its own. `MCP_BASE_URL` and `MCP_OAUTH_SECRET` turn the sign-in on: the `mfat_…` token is stored encrypted in `/data/oauth`, and only tokens the server issued get in. Without them (token mode) it forwards the client's `mfat_…` token; keep that working, deployments with a sign-in of their own in front rely on it.
+MCP server for [MailFlow](https://github.com/maathimself/mailflow) over its personal API tokens (#617): read mail, organize it and save plain-text drafts; the token's scopes decide which. One module, `app/server.py`; FastMCP over streamable HTTP, `httpx2`, config from the environment only. The sign-in, the token gate, the token on every call, the Host allowlist, `/health` and the HTTP app come from [SesaMCP](https://github.com/Marceltov/sesamcp) (ADR 0004, 0005), unchanged: no gate or middleware of its own. `MCP_BASE_URL` and `MCP_OAUTH_SECRET` turn the sign-in on: the `mfat_…` token is stored encrypted in `/data/oauth`, and only tokens the server issued get in. Without them (token mode) it forwards the client's `mfat_…` token; keep that working, deployments with a sign-in of their own in front rely on it.
 
 ## Commands
 
@@ -25,7 +25,7 @@ CI (`.github/workflows/publish.yml`): tests and Ruff on every push and PR; every
 
 The site is `docs/` with `mkdocs.yml` (Material, published from `main` to mailflow-mcp.marceltov.de). A change to a tool, a setting or the sign-in changes its page in the same pull request. Build: `uvx --with mkdocs-material==9.7.7 --with 'mkdocs<2' mkdocs build --strict`.
 
-Diagrams are Mermaid in the page and drawn as SVG by `docs_hooks/diagrams.py`, which knows only part of the syntax. Sesamcp is one library used: the docs name it once, in How it works, and never ask the reader to configure it.
+Diagrams are Mermaid in the page and drawn as SVG by `docs_hooks/diagrams.py`, which knows only part of the syntax. SesaMCP is one library used: the docs name it once, in How it works, and never ask the reader to configure it.
 
 ## Conventions left out
 
